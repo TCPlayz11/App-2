@@ -27,37 +27,50 @@
   <header class="top">
     <h1 class="wordmark">Crew</h1>
     <div class="top-actions">
-      <span class="btn-wrap"><button type="button" class="icon-btn" id="btn-friends" aria-label="Friends"></button>
+      <span class="btn-wrap"><button type="button" class="icon-btn soft" id="btn-friends" aria-label="Friends"></button>
         <span class="badge" id="friends-badge" hidden>0</span></span>
-      <button type="button" class="me-btn" id="btn-me" aria-label="You and settings"></button>
     </div>
   </header>
 
-  <main id="tab-posts" class="tab" aria-label="Posts">
+  <main id="tab-posts" class="tab" aria-label="Memories">
     <section class="pins" aria-label="Friends' pins"><div class="pins-row" id="pins"></div></section>
+    <div class="mem-seg-wrap"><div class="seg mem-seg" role="tablist" aria-label="Which memories">
+      <button type="button" role="tab" data-mem="mine">My memories</button>
+      <button type="button" role="tab" data-mem="friends">Friends</button></div></div>
     <div id="feed" class="feed"></div>
     <div id="feed-empty" class="empty" hidden>
-      <h2>Nothing here yet</h2>
-      <p>Posts from you and your friends show up here, newest first.</p>
-      <div class="btn-row"><button type="button" class="btn primary" data-post>Post something</button><button type="button" class="btn ghost" data-add>Add friends</button></div>
+      <h2 data-e-title>Nothing here yet</h2>
+      <p data-e-text></p>
+      <div class="btn-row"><button type="button" class="btn primary" data-post>Add a memory</button><button type="button" class="btn ghost" data-add>Add friends</button></div>
     </div>
   </main>
 
   <main id="tab-chats" class="tab" aria-label="Chats" hidden>
-    <div class="tab-head"><h2>Chats</h2><button type="button" class="icon-btn" id="btn-compose" aria-label="New chat"></button></div>
+    <div class="tab-head"><h2>Chats</h2>
+      <div class="head-btns">
+        <button type="button" class="icon-btn soft" id="btn-group" aria-label="New group"></button>
+        <button type="button" class="icon-btn soft" id="btn-compose" aria-label="New message"></button>
+      </div></div>
     <div id="chat-list" class="chat-list"></div>
     <div id="chats-empty" class="empty" hidden>
       <h2>No chats yet</h2>
-      <p>Start one with a friend, or make a group.</p>
-      <button type="button" class="btn primary" data-new>New chat</button>
+      <p>Message a friend, or start a group.</p>
+      <div class="btn-row"><button type="button" class="btn primary" data-new>New message</button><button type="button" class="btn ghost" data-newgroup>New group</button></div>
     </div>
   </main>
 
-  <button type="button" class="fab" id="fab-post" aria-label="New post"></button>
+  <main id="tab-me" class="tab" aria-label="You" hidden>
+    <div id="me-top"></div>
+    <div id="me-settings"></div>
+    <input type="file" accept="image/*" hidden id="me-file">
+  </main>
+
+  <button type="button" class="fab" id="fab-post" aria-label="New memory"></button>
 
   <nav class="tabbar" aria-label="Main">
-    <button type="button" data-tab="posts" class="on" aria-selected="true"><span class="ti" id="tab-icon-posts"></span><span>Posts</span></button>
-    <button type="button" data-tab="chats" aria-selected="false"><span class="ti" id="tab-icon-chats"></span><i class="tdot" id="tab-dot" hidden></i><span>Chats</span></button>
+    <button type="button" data-tab="posts" class="on" aria-selected="true" aria-label="Memories"><span class="ti" id="tab-icon-posts"></span></button>
+    <button type="button" data-tab="chats" aria-selected="false" aria-label="Chats"><span class="ti" id="tab-icon-chats"></span><i class="tdot" id="tab-dot" hidden></i></button>
+    <button type="button" data-tab="me" aria-selected="false" aria-label="You and settings"><span class="ti ti-me" id="tab-icon-me"></span></button>
   </nav>
 </div>
 

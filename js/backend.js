@@ -52,6 +52,8 @@ export function friendly(e) {
     'auth/too-many-requests': 'Too many tries. Wait a minute and try again.',
     'auth/network-request-failed': 'No connection. Check your internet and try again.',
     'auth/operation-not-allowed': 'Email sign-in is not switched on in Firebase yet. See SETUP.md.',
+    'auth/requires-recent-login': 'For safety, sign out, sign back in, then try again.',
+    'crew/wrong-current': "That isn't your current password.",
     'crew/username-taken': 'That username is taken.',
     'crew/no-user': 'No one has that username.',
     'crew/self': "That's you.",
@@ -91,6 +93,18 @@ export async function signUp({ email, password, username, displayName, pfp }) {
 }
 
 export const signOut = () => S.signOut(auth);
+
+// Prove the current password first (Firebase wants a recent sign-in), then set the new one.
+export async function changePassword(current, next) {
+  const user = auth.currentUser;
+  if (!user || !user.email) throw fail('auth/user-not-found');
+  try { await S.signInWithEmailAndPassword(auth, user.email, current); }
+  catch (e) {
+    if (['auth/invalid-credential', 'auth/wrong-password'].includes(e && e.code)) throw fail('crew/wrong-current');
+    throw e;
+  }
+  await S.updatePassword(auth.currentUser, next);
+}
 
 /* ---------- profile ---------- */
 export function watchProfile(uid, cb, onErr) {
@@ -154,17 +168,24 @@ export async function removeFriend(meUid, other) {
 export const setNickname = (meUid, other, nickname) => S.updateDoc(P.friend(meUid, other), { nickname: nickname.trim().slice(0, 30) });
 
 /* ---------- posts ---------- */
-export function watchPosts(uid, cb, onErr) {
-  const q = S.query(P.posts(uid), S.orderBy('createdAt', 'desc'), S.limit(15));
+export function watchPosts(uid, cb, onErr, max = 15) {
+  const q = S.query(P.posts(uid), S.orderBy('createdAt', 'desc'), S.limit(max));
   return S.onSnapshot(
     q,
     (snap) => cb(snap.docs.map((d) => ({ id: d.id, uid, ...d.data() }))),
     (e) => { if (onErr) onErr(e); },
   );
 }
-export async function createPost(uid, { image, caption }) {
-  const data = { caption: caption || '', createdAt: now(), likes: [] };
-  if (image) data.image = image;
+// A memory is stored as a "post" document: a title, when it happened, a story, and up to 4 photos.
+export async function createMemory(uid, { title, when, caption, images }) {
+  const data = {
+    title: String(title || '').trim().slice(0, 80),
+    when: /^\d{4}-\d{2}-\d{2}$/.test(when || '') ? when : '',
+    caption: String(caption || '').trim().slice(0, 500),
+    images: (images || []).slice(0, 4),
+    createdAt: now(),
+    likes: [],
+  };
   await S.setDoc(P.post(uid, newId()), data);
 }
 export const deletePost = (uid, id) => S.deleteDoc(P.post(uid, id));
@@ -213,14 +234,36 @@ export function watchMessages(chatId, cb, onErr) {
     (e) => { if (onErr) onErr(e); },
   );
 }
-export async function sendMessage(chatId, meUid, text) {
+// payload: a string (plain text) or { text, image, poll: {q, options}, event: {title, startsAt, place, note} }
+export async function sendMessage(chatId, meUid, payload) {
   const t = now();
-  const body = String(text).trim().slice(0, 2000);
+  const p = typeof payload === 'string' ? { text: payload } : payload;
+  const text = String(p.text || '').trim().slice(0, 2000);
+  const msg = { from: meUid, text, createdAt: t, reactions: {} };
+  let preview = text;
+  if (p.image) { msg.kind = 'image'; msg.image = p.image; preview = text ? `Photo: ${text}` : 'Photo'; }
+  else if (p.poll) {
+    msg.kind = 'poll';
+    msg.poll = { q: String(p.poll.q).trim().slice(0, 120), options: p.poll.options.map((o) => String(o).trim().slice(0, 60)).slice(0, 5) };
+    msg.votes = {};
+    preview = `Poll: ${msg.poll.q}`;
+  } else if (p.event) {
+    msg.kind = 'event';
+    msg.event = { title: String(p.event.title).trim().slice(0, 80), startsAt: Number(p.event.startsAt), place: String(p.event.place || '').trim().slice(0, 80), note: String(p.event.note || '').trim().slice(0, 200) };
+    msg.rsvps = {};
+    preview = `Event: ${msg.event.title}`;
+  }
   const b = S.writeBatch(db);
-  b.set(P.message(chatId, newId()), { from: meUid, text: body, createdAt: t, reactions: {} });
-  b.update(P.chat(chatId), { lastText: body.slice(0, 120), lastAt: t, lastFrom: meUid });
+  b.set(P.message(chatId, newId()), msg);
+  b.update(P.chat(chatId), { lastText: preview.slice(0, 120), lastAt: t, lastFrom: meUid });
   await b.commit();
 }
+// Poll vote: option index, or null to take your vote back.
+export const vote = (chatId, msgId, meUid, idx) =>
+  S.updateDoc(P.message(chatId, msgId), { [`votes.${meUid}`]: idx === null ? S.deleteField() : idx });
+// Event RSVP: 'going' | 'maybe' | 'no', or null to clear.
+export const rsvp = (chatId, msgId, meUid, answer) =>
+  S.updateDoc(P.message(chatId, msgId), { [`rsvps.${meUid}`]: answer || S.deleteField() });
 export function react(chatId, msgId, meUid, emoji) {
   return S.updateDoc(P.message(chatId, msgId), { [`reactions.${meUid}`]: emoji || S.deleteField() });
 }

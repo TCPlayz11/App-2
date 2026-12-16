@@ -97,12 +97,18 @@ service cloud.firestore {
         allow delete: if signedIn() && (request.auth.uid == uid || request.auth.uid == other);
       }
 
-      /* ---------- posts: users/{uid}/posts/{pid} ---------- */
+      /* ---------- memories (stored as posts): users/{uid}/posts/{pid} ---------- */
+      // A memory: a title, an optional date (YYYY-MM-DD), a story, and up to 4 small photos.
       function validPost(d) {
-        return d.keys().hasOnly(['image', 'caption', 'createdAt', 'likes'])
-          && d.caption is string && d.caption.size() <= 500
-          && d.get('image', '') is string && d.get('image', '').size() <= 700000
-          && (d.caption.size() > 0 || d.get('image', '').size() > 0)
+        return d.keys().hasOnly(['title', 'when', 'caption', 'images', 'createdAt', 'likes'])
+          && d.title is string && d.title.size() >= 1 && d.title.size() <= 80
+          && d.get('when', '') is string && d.get('when', '').size() <= 10
+          && d.get('caption', '') is string && d.get('caption', '').size() <= 500
+          && d.get('images', []) is list && d.get('images', []).size() <= 4
+          && (d.get('images', []).size() < 1 || (d.images[0] is string && d.images[0].size() <= 250000))
+          && (d.get('images', []).size() < 2 || (d.images[1] is string && d.images[1].size() <= 250000))
+          && (d.get('images', []).size() < 3 || (d.images[2] is string && d.images[2].size() <= 250000))
+          && (d.get('images', []).size() < 4 || (d.images[3] is string && d.images[3].size() <= 250000))
           && d.createdAt is number
           && d.likes is list && d.likes.size() == 0;
       }
@@ -189,24 +195,71 @@ service cloud.firestore {
         && request.resource.data.lastText is string && request.resource.data.lastText.size() <= 200
         && request.resource.data.lastFrom == request.auth.uid;
 
-      match /messages/{mid} {
-        allow read: if isMember(cid);
-        allow create: if isMember(cid)
-          && request.resource.data.keys().hasOnly(['from', 'text', 'createdAt', 'reactions'])
-          && request.resource.data.from == request.auth.uid
-          && request.resource.data.text is string
-          && request.resource.data.text.size() > 0
-          && request.resource.data.text.size() <= 2000
-          && request.resource.data.createdAt is number
-          && request.resource.data.reactions is map
-          && request.resource.data.reactions.size() == 0;
-        // Tapbacks: you can only set or clear your own.
-        allow update: if isMember(cid)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+      // One message: plain text, a photo, a poll, or an event.
+      function validMsg(d) {
+        return d.keys().hasOnly(['from', 'text', 'createdAt', 'reactions', 'kind', 'image', 'poll', 'votes', 'event', 'rsvps'])
+          && d.from == request.auth.uid
+          && d.createdAt is number
+          && d.text is string && d.text.size() <= 2000
+          && d.reactions is map && d.reactions.size() == 0
+          && (
+            (!('kind' in d)
+              && d.text.size() > 0
+              && d.keys().hasOnly(['from', 'text', 'createdAt', 'reactions']))
+            || (d.get('kind', '') == 'image'
+              && d.keys().hasOnly(['from', 'text', 'createdAt', 'reactions', 'kind', 'image'])
+              && d.image is string && d.image.size() > 0 && d.image.size() <= 250000)
+            || (d.get('kind', '') == 'poll'
+              && d.keys().hasOnly(['from', 'text', 'createdAt', 'reactions', 'kind', 'poll', 'votes'])
+              && d.poll is map && d.poll.keys().hasOnly(['q', 'options'])
+              && d.poll.q is string && d.poll.q.size() >= 1 && d.poll.q.size() <= 120
+              && d.poll.options is list && d.poll.options.size() >= 2 && d.poll.options.size() <= 5
+              && d.poll.options[0] is string && d.poll.options[0].size() >= 1 && d.poll.options[0].size() <= 60
+              && d.poll.options[1] is string && d.poll.options[1].size() >= 1 && d.poll.options[1].size() <= 60
+              && (d.poll.options.size() < 3 || (d.poll.options[2] is string && d.poll.options[2].size() <= 60))
+              && (d.poll.options.size() < 4 || (d.poll.options[3] is string && d.poll.options[3].size() <= 60))
+              && (d.poll.options.size() < 5 || (d.poll.options[4] is string && d.poll.options[4].size() <= 60))
+              && d.votes is map && d.votes.size() == 0)
+            || (d.get('kind', '') == 'event'
+              && d.keys().hasOnly(['from', 'text', 'createdAt', 'reactions', 'kind', 'event', 'rsvps'])
+              && d.event is map && d.event.keys().hasOnly(['title', 'startsAt', 'place', 'note'])
+              && d.event.title is string && d.event.title.size() >= 1 && d.event.title.size() <= 80
+              && d.event.startsAt is number
+              && d.event.place is string && d.event.place.size() <= 80
+              && d.event.note is string && d.event.note.size() <= 200
+              && d.rsvps is map && d.rsvps.size() == 0)
+          );
+      }
+
+      // Tapbacks, poll votes and RSVPs: you can only set or clear your own entry.
+      function tapbackOnly() {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
           && request.resource.data.reactions.diff(resource.data.reactions).affectedKeys().hasOnly([request.auth.uid])
           && (!(request.auth.uid in request.resource.data.reactions)
             || (request.resource.data.reactions[request.auth.uid] is string
               && request.resource.data.reactions[request.auth.uid].size() <= 8));
+      }
+      function voteOnly() {
+        return resource.data.get('kind', '') == 'poll'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['votes'])
+          && request.resource.data.votes.diff(resource.data.votes).affectedKeys().hasOnly([request.auth.uid])
+          && (!(request.auth.uid in request.resource.data.votes)
+            || (request.resource.data.votes[request.auth.uid] is int
+              && request.resource.data.votes[request.auth.uid] >= 0
+              && request.resource.data.votes[request.auth.uid] < resource.data.poll.options.size()));
+      }
+      function rsvpOnly() {
+        return resource.data.get('kind', '') == 'event'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rsvps'])
+          && request.resource.data.rsvps.diff(resource.data.rsvps).affectedKeys().hasOnly([request.auth.uid])
+          && (!(request.auth.uid in request.resource.data.rsvps)
+            || request.resource.data.rsvps[request.auth.uid] in ['going', 'maybe', 'no']);
+      }
+
+      match /messages/{mid} {
+        allow read: if isMember(cid);
+        allow create: if isMember(cid) && validMsg(request.resource.data);
+        allow update: if isMember(cid) && (tapbackOnly() || voteOnly() || rsvpOnly());
       }
     }
   }

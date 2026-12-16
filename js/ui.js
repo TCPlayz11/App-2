@@ -11,17 +11,56 @@ export function avatar(p, { size = 44, key } = {}) {
   return `<span class="av" style="--s:${size}px;--h:${hue}">${inner}</span>`;
 }
 
-/* ---------- keep overlays above the iOS keyboard ---------- */
+/* ---------- viewport: keep overlays above the keyboard, and the tab bar on the real bottom ---------- */
+const isStandalone = () => window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+function safeInsets() {
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)';
+  document.body.appendChild(probe);
+  const cs = getComputedStyle(probe);
+  const out = { top: parseFloat(cs.paddingTop) || 0, bottom: parseFloat(cs.paddingBottom) || 0 };
+  probe.remove();
+  return out;
+}
+// A line of numbers about the screen, shown in Me > About so layout problems can be described exactly.
+export function layoutInfo() {
+  const inset = safeInsets();
+  return `screen ${screen.width}x${screen.height}, page ${window.innerWidth}x${window.innerHeight}, safe ${Math.round(inset.top)}/${Math.round(inset.bottom)}${isStandalone() ? ', home-screen app' : ', browser'}`;
+}
+
 export function trackViewport() {
   const vv = window.visualViewport;
   const root = document.documentElement;
   const set = () => {
     root.style.setProperty('--vvh', `${vv ? vv.height : window.innerHeight}px`);
     root.style.setProperty('--vvtop', `${vv ? vv.offsetTop : 0}px`);
+    // Some iPhones give a home-screen app a page that stops short of the real bottom edge.
+    // The solid tab bar is painted into that gap (see html background), so only trim its own bottom padding.
+    const portrait = window.innerHeight >= window.innerWidth;
+    const gap = isStandalone() && portrait ? Math.round(screen.height - window.innerHeight) : 0;
+    const keyboard = vv && vv.height < window.innerHeight - 120;
+    if (gap >= 20 && gap <= 140 && !keyboard) {
+      root.style.setProperty('--tab-pad-b', `${Math.max(8, Math.round(safeInsets().bottom) - gap)}px`);
+    } else root.style.removeProperty('--tab-pad-b');
   };
   set();
   if (vv) { vv.addEventListener('resize', set); vv.addEventListener('scroll', set); }
+  window.addEventListener('resize', set);
   window.addEventListener('orientationchange', () => setTimeout(set, 250));
+}
+
+/* ---------- full-screen photo ---------- */
+export function openLightbox(src) {
+  const url = safeImg(src); if (!url) return;
+  const el = document.createElement('div');
+  el.className = 'lightbox';
+  el.innerHTML = `<img src="${url}" alt=""><button type="button" aria-label="Close">${ICON.close}</button>`;
+  const kill = () => { el.classList.remove('in'); setTimeout(() => el.remove(), 180); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') kill(); };
+  el.addEventListener('click', kill);
+  document.addEventListener('keydown', onKey);
+  document.body.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('in'));
 }
 
 /* ---------- toast ---------- */

@@ -10,7 +10,7 @@ const LOGO = `<svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><defs><li
 
 export function renderAuth(root, { demo, onDone }) {
   const hero = `<div class="auth-hero">${LOGO}<h1 class="wordmark">Crew</h1><p>Your people. Nobody else.</p></div>`;
-  const demoNote = demo ? '<p class="demo-note">Demo mode: everything stays on this phone, with pretend friends. Add your Firebase keys to go live.</p>' : '';
+  const demoNote = demo ? '<p class="demo-note">Demo mode: everything stays on this phone, so you are the only one here. Add your Firebase keys to add real friends.</p>' : '';
 
   function login() {
     root.innerHTML = `<div class="auth">${hero}

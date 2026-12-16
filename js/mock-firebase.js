@@ -227,7 +227,15 @@ export function writeBatch() {
 /* ---------- app, db, auth ---------- */
 export const makeApp = () => ({ mock: true });
 export const makeDb = () => ({ mock: true });
-export const makeAuth = () => ({ mock: true });
+export const makeAuth = () => ({
+  mock: true,
+  get currentUser() {
+    const a = readAuth();
+    if (!a.current) return null;
+    const email = Object.keys(a.users).find((k) => a.users[k].uid === a.current);
+    return email ? { uid: a.current, email } : null;
+  },
+});
 
 async function sha(text) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('crew-demo:' + text));
@@ -275,6 +283,14 @@ export async function signInWithEmailAndPassword(_auth, email, password) {
   writeAuth(a);
   fireAuth();
   return { user: { uid: u.uid } };
+}
+export async function updatePassword(user, next) {
+  if (String(next).length < 6) throw authErr('auth/weak-password');
+  const a = readAuth();
+  const key = Object.keys(a.users).find((k) => a.users[k].uid === user.uid);
+  if (!key) throw authErr('auth/user-not-found');
+  a.users[key].hash = await sha(next);
+  writeAuth(a);
 }
 export async function signOut() {
   const a = readAuth();

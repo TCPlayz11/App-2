@@ -8,7 +8,7 @@ import { renderAuth, authFlow } from './auth.js';
 import { initPosts } from './posts.js';
 import { initChats, renderChatList, showChat, hideChat } from './chats.js';
 import { openFriends, mountBadge } from './friends.js';
-import { openMe } from './me.js';
+import { initMe, enterMe } from './me.js';
 
 let subs = [];          // listeners that live as long as the sign-in
 const profSubs = {};    // friend uid -> unsubscribe (profiles)
@@ -45,12 +45,14 @@ function setTab(name) {
   state.tab = name;
   $('#tab-posts').hidden = name !== 'posts';
   $('#tab-chats').hidden = name !== 'chats';
+  $('#tab-me').hidden = name !== 'me';
   $$('.tabbar [data-tab]').forEach((b) => {
     const on_ = b.dataset.tab === name;
     b.classList.toggle('on', on_); b.setAttribute('aria-selected', on_);
   });
   $('#fab-post').hidden = name !== 'posts';
   $('#app').dataset.tab = name;
+  if (name === 'me') enterMe();
 }
 
 function route() {
@@ -66,14 +68,14 @@ function route() {
   } else {
     pendingChat = null;
     hideChat();
-    setTab(h === 'chats' ? 'chats' : 'posts');
+    setTab(h === 'chats' ? 'chats' : h === 'me' ? 'me' : 'posts');
   }
 }
 
 function updateChrome() {
   $('#tab-dot').hidden = unreadCount() === 0;
   mountBadge();
-  if (state.me) $('#btn-me').innerHTML = avatar({ ...state.me, uid: state.uid }, { size: 34 });
+  if (state.me) $('#tab-icon-me').innerHTML = avatar({ ...state.me, uid: state.uid }, { size: 30 });
 }
 
 /* ---------- session: start and stop everything that listens ---------- */
@@ -115,7 +117,7 @@ async function startSession(uid) {
         await demo.seedDemo({ uid, displayName: p.displayName });
         stopBots = demo.startBots({ uid, displayName: p.displayName });
       }
-      postSubs[uid] = B.watchPosts(uid, (posts) => { state.posts[uid] = posts; emit('posts'); }, reportError);
+      postSubs[uid] = B.watchPosts(uid, (posts) => { state.posts[uid] = posts; emit('posts'); }, reportError, 60);
       show('#app');
       route();
     }
@@ -137,7 +139,7 @@ function stopSession() {
   Object.values(postSubs).forEach((s) => s()); Object.keys(postSubs).forEach((k) => delete postSubs[k]);
   if (stopBots) { stopBots(); stopBots = null; }
   closeAllSheets(); hideChat(); resetState(); reported = false;
-  $('#feed').innerHTML = ''; $('#pins').innerHTML = ''; $('#chat-list').innerHTML = '';
+  $('#feed').innerHTML = ''; $('#pins').innerHTML = ''; $('#chat-list').innerHTML = ''; $('#me-top').innerHTML = '';
 }
 
 function handleAuth(user) {
@@ -178,7 +180,6 @@ async function boot() {
   $('#tab-icon-posts').innerHTML = ICON.posts;
   $('#tab-icon-chats').innerHTML = ICON.chats;
   $('#fab-post').innerHTML = ICON.plus;
-  $('#btn-compose').innerHTML = ICON.compose;
 
   try { await B.init(); } catch (e) {
     console.error(e);
@@ -187,9 +188,8 @@ async function boot() {
   }
 
   if (B.isDemo) await (await import('./demo.js')).seedBots();
-  initPosts(); initChats();
+  initPosts(); initChats(); initMe();
   $('#btn-friends').addEventListener('click', openFriends);
-  $('#btn-me').addEventListener('click', openMe);
   $$('.tabbar [data-tab]').forEach((b) => b.addEventListener('click', () => {
     const t = b.dataset.tab;
     if (t === state.tab && !location.hash.startsWith('#chat/')) { $(`#tab-${t}`).scrollTo({ top: 0, behavior: 'smooth' }); return; }

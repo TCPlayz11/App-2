@@ -1,5 +1,5 @@
 // Crew runs in DEMO MODE until you paste your Firebase web-app config below.
-// Demo mode keeps everything on this phone, with pretend friends, so you can try the app.
+// Demo mode keeps everything on this phone, so you can try the app on your own.
 //
 // To go live (real accounts, real friends): see SETUP.md.
 // In the Firebase console: Project settings > Your apps > Web app > "SDK setup and configuration".

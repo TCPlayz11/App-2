@@ -1,6 +1,10 @@
-// Demo mode only: pretend friends so you can try every screen before Firebase is set up.
-// Nothing here runs in live mode.
+// Demo mode only. Nothing here runs in live mode.
+// Demo accounts start empty: no pretend friends, chats or pins. The pretend friends below are only
+// switched on for testing (localStorage 'crew.demobots' = '1'), and anyone who got them from an
+// earlier version has them removed once (dropBots).
 import * as B from './backend.js';
+
+export const botsOn = () => { try { return localStorage.getItem('crew.demobots') === '1'; } catch { return false; } };
 
 const BOTS = [
   { uid: 'bot_maya', username: 'maya', displayName: 'Maya Chen', pin: { type: 'song', title: 'Midnight City', artist: 'M83', url: '', color: '#CFE8FF' } },
@@ -34,6 +38,7 @@ function pfp(name, hue) {
 
 // Profiles for the pretend friends. Written before anyone can sign up, so their usernames are taken.
 export async function seedBots() {
+  if (!botsOn()) return;
   const S = B.sdk(); const db = B.database();
   if ((await S.getDoc(S.doc(db, 'usernames', 'maya'))).exists()) return;
   const mins = (m) => Date.now() - m * 60000;
@@ -63,7 +68,38 @@ async function dropFakePosts(me) {
   localStorage.setItem(gone, '1');
 }
 
+// Remove the pretend friends, their chats, invites and profiles from a demo account, once.
+async function dropBots(me) {
+  const gone = `crew.demo.botsGone.${me.uid}`;
+  if (localStorage.getItem(gone)) return;
+  const S = B.sdk(); const db = B.database();
+  const ids = ALL.map((x) => x.uid);
+  const once = (q) => new Promise((res) => { let un = null; let done = false; un = S.onSnapshot(q, (snap) => { done = true; res(snap.docs); if (un) un(); }, () => res([])); if (done && un) un(); });
+  const chats = await once(S.query(S.collection(db, 'chats'), S.where('memberIds', 'array-contains', me.uid)));
+  for (const c of chats) {
+    if (!(c.data().memberIds || []).some((u) => ids.includes(u))) continue;
+    const msgs = await once(S.collection(db, 'chats', c.id, 'messages'));
+    const b = S.writeBatch(db);
+    msgs.forEach((m) => b.delete(m.ref));
+    b.delete(c.ref);
+    await b.commit();
+  }
+  const b = S.writeBatch(db);
+  ALL.forEach((bot) => {
+    b.delete(S.doc(db, 'users', me.uid, 'friends', bot.uid));
+    b.delete(S.doc(db, 'users', bot.uid, 'friends', me.uid));
+    b.delete(S.doc(db, 'requests', `${bot.uid}_${me.uid}`));
+    b.delete(S.doc(db, 'requests', `${me.uid}_${bot.uid}`));
+    b.delete(S.doc(db, 'users', bot.uid));
+    b.delete(S.doc(db, 'usernames', bot.username));
+  });
+  await b.commit();
+  if (S.flush) S.flush();
+  localStorage.setItem(gone, '1');
+}
+
 export async function seedDemo(me) {
+  if (!botsOn()) { await dropBots(me); return; }
   const flag = `crew.demo.seeded.${me.uid}`;
   if (localStorage.getItem(flag)) { await dropFakePosts(me); return; }
   await seedBots();
@@ -106,6 +142,7 @@ export async function seedDemo(me) {
 
 /* ---------- the pretend friends talk back ---------- */
 export function startBots(me) {
+  if (!botsOn()) return () => {};
   const S = B.sdk(); const db = B.database();
   const stops = [];
   const handled = {};
@@ -134,18 +171,22 @@ export function startBots(me) {
         const pool = REPLIES[uid] || REPLIES.bot_maya;
         setTimeout(() => say(chat, bot, pool[Math.floor(Math.random() * pool.length)]), 1100 + i * 1300 + Math.random() * 700);
       });
-      // sometimes tap back on your message
-      if (Math.random() > 0.45) {
-        const r = bots[0];
-        S.getDoc(S.doc(db, 'chats', chat.id)).then(() => {
-          const q = S.query(S.collection(db, 'chats', chat.id, 'messages'), S.orderBy('createdAt', 'desc'), S.limit(1));
-          const un = S.onSnapshot(q, (ms) => {
-            un();
-            const m = ms.docs[0];
-            if (m && m.data().from === me.uid) setTimeout(() => S.updateDoc(m.ref, { [`reactions.${r}`]: REACTS[Math.floor(Math.random() * REACTS.length)] }).catch(() => {}), 700);
-          });
-        });
-      }
+      // polls and events get answers from the pretend friends; plain messages sometimes get a tapback
+      const lastQ = S.query(S.collection(db, 'chats', chat.id, 'messages'), S.orderBy('createdAt', 'desc'), S.limit(1));
+      const un = S.onSnapshot(lastQ, (ms) => {
+        un();
+        const m = ms.docs[0];
+        if (!m || m.data().from !== me.uid) return;
+        const data = m.data();
+        if (data.kind === 'poll' && data.poll) {
+          bots.forEach((uid, i) => setTimeout(() => S.updateDoc(m.ref, { [`votes.${uid}`]: Math.floor(Math.random() * data.poll.options.length) }).catch(() => {}), 1700 + i * 900));
+        } else if (data.kind === 'event') {
+          const answers = ['going', 'going', 'maybe', 'no'];
+          bots.forEach((uid, i) => setTimeout(() => S.updateDoc(m.ref, { [`rsvps.${uid}`]: answers[Math.floor(Math.random() * answers.length)] }).catch(() => {}), 1700 + i * 900));
+        } else if (Math.random() > 0.45) {
+          setTimeout(() => S.updateDoc(m.ref, { [`reactions.${bots[0]}`]: REACTS[Math.floor(Math.random() * REACTS.length)] }).catch(() => {}), 700);
+        }
+      });
     });
   }));
 

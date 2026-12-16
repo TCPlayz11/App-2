@@ -1,6 +1,6 @@
 # Going live with Crew (from your phone)
 
-Crew works out of the box in **demo mode**: everything stays on your phone and your friends are pretend. To get real accounts and real friends you connect it to a free Firebase project. It takes about 10 minutes and you can do all of it in mobile Safari.
+Crew works out of the box in **demo mode**: everything stays on your phone and you're the only person in it. To get real accounts and real friends you connect it to a free Firebase project. It takes about 10 minutes and you can do all of it in mobile Safari.
 
 You do three things: turn on Pages, make a Firebase project, paste six values into `js/config.js`.
 
@@ -62,10 +62,8 @@ Never put a service account key or any private key in this repo.
 
 ## Demo mode, for reference
 
-- You start with four pretend friends (Maya, Theo, Jordan, Sam), and two chats.
-- **Kai** has already sent you an invite. Accept it from the people icon.
-- Invite **@riley** and the invite is accepted after a couple of seconds.
-- Friends reply in chats and sometimes react.
+- You start with nothing: no friends, no chats. Make memories, set a pin, try themes and change your password.
+- Friends and chats need a second real account, so set up Firebase to try those.
 - **Me → Reset demo data** wipes the demo and starts over.
 
 Demo data lives in your browser only. It is never uploaded, and it disappears if you clear Safari's website data.
@@ -74,7 +72,7 @@ Demo data lives in your browser only. It is never uploaded, and it disappears if
 
 - No push notifications. A web app can't buzz your phone when it's closed. Chats update live while the app is open, and the Chats tab shows a dot for unread messages.
 - Group chats hold up to 10 people.
-- Chats are text only for now. Photos go in posts.
-- The feed shows each friend's 15 newest posts.
+- Chat photos, polls and events are stored inside the chat's documents, so they are best for a friend group, not for huge photo dumps.
+- The Friends feed shows each friend's 15 newest memories.
 - Removing a friend doesn't remove them from chats you already share.
 - Firebase's free plan has daily read/write limits. A friend group won't come close.

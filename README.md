@@ -1,9 +1,10 @@
 # Crew
 
-A private social app for one friend group. Posts like Instagram, chats like iMessage, and where Stories would be, a row of everyone's profile pictures. Tap a friend to see what they've pinned: a note or a song.
+A private social app for one friend group. Memories (trips and things you've done), chats like iMessage, and where Stories would be, a row of everyone's profile pictures. Tap a friend to see what they've pinned: a note or a song.
 
-- **Posts**: photo and caption posts from friends, likes, comments.
-- **Chats**: one-on-one and group chats (up to 10 people), tapbacks, live updates.
+- **Memories**: a title, a date, up to 4 photos and a story. One toggle switches between **My memories** and **Friends**. Likes and comments.
+- **Chats**: one-on-one and group chats (up to 10 people), tapbacks, live updates. The **+** next to the message box adds photos, polls and events (with Going / Maybe / Can't).
+- **You tab**: your picture, pin, a grid of your pictures, theme, change password, and the app version.
 - **Pins**: pin a note or a song link to your profile picture. Tap to see it.
 - **Accounts**: email and password. Add friends by username, they accept, you can give them a nickname.
 - **Themes**: white, black, sunset, bubblegum, ocean, aurora, plus animated scenes: snow, beach, forest.
@@ -12,7 +13,7 @@ It is a static site (plain HTML, CSS and JavaScript, no build step) for GitHub P
 
 ## Try it now
 
-Turn on Pages for this repo (Settings → Pages → Deploy from a branch → `main` / root) and open the site. With no Firebase keys it runs in **demo mode** with pretend friends so you can click around.
+Turn on Pages for this repo (Settings → Pages → Deploy from a branch → `main` / root) and open the site. With no Firebase keys it runs in **demo mode**: everything stays on your phone and you're the only person in it. Real friends need Firebase.
 
 ## Make it real
 
@@ -36,13 +37,13 @@ Follow [SETUP.md](SETUP.md). It's about 10 minutes and works from a phone.
 
 ## Updating the app
 
-When you change files and want phones to pick it up quickly, bump `VERSION` in `js/version.js` and `CACHE` in `sw.js` together (same number). The Me sheet shows the version and has a **Refresh app** button.
+When you change files and want phones to pick it up quickly, bump `VERSION` in `js/version.js` and `CACHE` in `sw.js` together (same number). Your profile shows the version, and **Me → Refresh app** pulls the newest files.
 
 ## How the data is laid out
 
 - `usernames/{name}` points to a user id, so usernames are unique.
 - `users/{uid}` holds the profile, profile picture and pin. Friends are `users/{uid}/friends/{friendUid}`.
-- Posts and comments sit under `users/{uid}/posts`.
+- Memories and their comments sit under `users/{uid}/posts` (the name is kept from the first version).
 - `requests/{from}_{to}` are friend invites.
 - `chats/{id}` and `chats/{id}/messages/{id}` are chats.
 
@@ -50,8 +51,8 @@ Photos are shrunk on the phone and stored inside the documents as small JPEGs, s
 
 ## Known limits
 
-No push notifications (it's a web app), group chats cap at 10, chats are text only, the feed shows each friend's 15 newest posts.
+No push notifications (it's a web app), group chats cap at 10, the Friends feed shows each friend's 15 newest memories, photos are shrunk to roughly 1000 px.
 
 ## Honest status
 
-Demo mode, the screens, and the app logic are tested in a browser. The connection to a real Firebase project and `firestore.rules` could not be run against Firebase's emulator when this was built, so the first real sign-up is the first live test. If something says "The database said no", re-publish `firestore.rules` and tell whoever's maintaining this what you were doing.
+Demo mode, the screens, and the app logic are tested in a browser at phone sizes. The connection to a real Firebase project and `firestore.rules` could not be run against Firebase's emulator when this was built, so the first real sign-up is the first live test. The rules changed in v3 (memories, photo/poll/event messages), so re-publish them if you published an older copy. If something says "The database said no", re-publish `firestore.rules` and tell whoever's maintaining this what you were doing.

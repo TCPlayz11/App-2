@@ -9,6 +9,7 @@ export const state = {
   posts: {},         // uid -> [post]
   chats: [],
   tab: 'posts',
+  memTab: (() => { try { return localStorage.getItem('crew.memtab') === 'mine' ? 'mine' : 'friends'; } catch { return 'friends'; } })(),
 };
 
 const subs = {};
@@ -42,9 +43,15 @@ export function friendList() {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export function feed() {
-  return Object.values(state.posts).flat().sort((a, b) => b.createdAt - a.createdAt).slice(0, 60);
+// Memories to show: 'mine' = only mine, 'friends' = everyone else's. Newest first.
+export function memories(kind) {
+  return Object.entries(state.posts)
+    .filter(([uid]) => (kind === 'mine' ? uid === state.uid : uid !== state.uid))
+    .flatMap(([, list]) => list)
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, 60);
 }
+export const memoryImages = (p) => (Array.isArray(p.images) ? p.images : (p.image ? [p.image] : []));
 
 /* ---------- unread (kept on this device) ---------- */
 const seenKey = () => `crew.seen.${state.uid}`;

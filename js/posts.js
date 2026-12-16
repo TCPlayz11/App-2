@@ -1,6 +1,6 @@
 import * as B from './backend.js';
-import { $, $$, esc, ago, ICON, normalizeLink } from './util.js';
-import { state, on, nameOf, profileOf, friendList, feed } from './state.js';
+import { $, $$, esc, ago, ICON, normalizeLink, hashHue } from './util.js';
+import { state, on, nameOf, profileOf, friendList, memories, memoryImages } from './state.js';
 import { avatar, safeImg, openSheet, confirmSheet, toast, setBusy } from './ui.js';
 import { photoToDataUrl } from './images.js';
 import { openChatWith } from './chats.js';
@@ -11,7 +11,7 @@ const okColor = (c) => (PIN_COLORS.includes(c) ? c : PIN_COLORS[0]);
 const pinAge = (at) => { const a = ago(at || Date.now()); return a === 'now' ? 'just now' : /^\d+[mhd]$/.test(a) ? `${a} ago` : `on ${a}`; };
 
 /* =========================================================
-   Pins: the row at the top of Posts
+   Pins: the row at the top of Memories
    ========================================================= */
 function pinPreview(pin, mine) {
   if (!pin) return mine ? `<span class="pin-bubble add">${ICON.plus}<b>Pin</b></span>` : '<span class="pin-bubble none"></span>';
@@ -129,18 +129,26 @@ export function openPinEditor() {
 }
 
 /* =========================================================
-   Feed
+   Memories (stored as "posts" documents: title, date, story, up to 4 photos)
    ========================================================= */
 const els = new Map(); // "uid:id" -> element
+const imgsOf = (p) => memoryImages(p).map(safeImg).filter(Boolean);
+const memTitle = (p) => (p.title || '').trim() || (p.caption || '').trim().split('\n')[0].slice(0, 60) || 'Memory';
+
+function whenLabel(when) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(when || '');
+  if (!m) return '';
+  return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
 
 function postHtml() {
   return `<article class="post">
-    <header class="post-head"><button type="button" class="who" data-who></button><span class="time"></span>
-      <button type="button" class="icon-btn" data-del aria-label="Delete post" hidden>${ICON.trash}</button></header>
     <div class="post-media" data-media></div>
+    <header class="post-head"><button type="button" class="who" data-who></button><span class="time"></span>
+      <button type="button" class="icon-btn" data-del aria-label="Delete memory" hidden>${ICON.trash}</button></header>
+    <p class="cap" data-cap></p>
     <div class="post-actions"><button type="button" class="act like" data-like aria-label="Like"><span class="ic"></span><b></b></button>
-      <button type="button" class="act" data-cmt aria-label="Comments">${ICON.comment}<span>Comments</span></button></div>
-    <p class="cap" data-cap></p></article>`;
+      <button type="button" class="act" data-cmt aria-label="Comments">${ICON.comment}<span>Comments</span></button></div></article>`;
 }
 
 function fillPost(el, p) {
@@ -151,21 +159,28 @@ function fillPost(el, p) {
   if (who.dataset.sig !== sig) {
     who.dataset.sig = sig;
     who.dataset.uid = p.uid;
-    who.innerHTML = `${avatar({ ...(prof || { displayName: name }), uid: p.uid }, { size: 36 })}<strong>${esc(name)}</strong>`;
+    who.innerHTML = `${avatar({ ...(prof || { displayName: name }), uid: p.uid }, { size: 34 })}<strong>${esc(name)}</strong>`;
   }
   el.querySelector('.time').textContent = ago(p.createdAt);
   el.querySelector('[data-del]').hidden = p.uid !== state.uid;
   const media = el.querySelector('[data-media]');
-  const src = safeImg(p.image);
+  const imgs = imgsOf(p);
   if (!media.dataset.built) {
     media.dataset.built = '1';
-    media.innerHTML = src ? `<img src="${src}" alt="" draggable="false"><i class="burst">${ICON.heartFill}</i>`
-      : `<div class="textcard"><p>${esc(p.caption)}</p><i class="burst">${ICON.heartFill}</i></div>`;
-    if (!src) media.classList.add('is-text');
+    const date = whenLabel(p.when);
+    const title = `<div class="mem-title">${date ? `<span class="mem-date">${esc(date)}</span>` : ''}<h3>${esc(memTitle(p))}</h3></div>`;
+    if (imgs.length) {
+      media.innerHTML = `<div class="mem-track">${imgs.map((i) => `<img src="${i}" alt="" draggable="false">`).join('')}</div><div class="mem-shade"></div>${title}
+        ${imgs.length > 1 ? `<div class="mem-dots">${imgs.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}<i class="burst">${ICON.heartFill}</i>`;
+    } else {
+      media.classList.add('is-text');
+      media.innerHTML = `<div class="textcard" style="--h:${hashHue(memTitle(p))}">${title}</div><i class="burst">${ICON.heartFill}</i>`;
+    }
   }
   const cap = el.querySelector('[data-cap]');
-  cap.innerHTML = src && p.caption ? `<strong>${esc(name)}</strong> ${esc(p.caption)}` : '';
-  cap.hidden = !(src && p.caption);
+  const showCap = !!p.caption && (!!p.title || imgs.length > 0);
+  cap.textContent = showCap ? p.caption : '';
+  cap.hidden = !showCap;
   const likes = Array.isArray(p.likes) ? p.likes : [];
   const liked = likes.includes(state.uid);
   const btn = el.querySelector('[data-like]');
@@ -175,11 +190,34 @@ function fillPost(el, p) {
   btn.querySelector('b').textContent = likes.length ? String(likes.length) : '';
 }
 
+function syncSeg() {
+  $$('[data-mem]').forEach((b) => {
+    const on_ = b.dataset.mem === state.memTab;
+    b.classList.toggle('on', on_); b.setAttribute('aria-selected', on_);
+  });
+}
+
+export function setMemTab(kind) {
+  state.memTab = kind === 'mine' ? 'mine' : 'friends';
+  try { localStorage.setItem('crew.memtab', state.memTab); } catch { /* ignore */ }
+  renderFeed();
+}
+
 export function renderFeed() {
   const host = $('#feed');
   if (!host || !state.me) return;
-  const list = feed();
-  $('#feed-empty').hidden = list.length > 0;
+  syncSeg();
+  const list = memories(state.memTab);
+  const empty = $('#feed-empty');
+  empty.hidden = list.length > 0;
+  if (!empty.hidden) {
+    const mine = state.memTab === 'mine';
+    empty.querySelector('[data-e-title]').textContent = mine ? 'No memories yet' : 'Nothing here yet';
+    empty.querySelector('[data-e-text]').textContent = mine
+      ? 'Trips, nights out, small wins. Add your first one.'
+      : "When a friend shares a memory, it shows up here.";
+    empty.querySelector('[data-add]').hidden = mine;
+  }
   const keep = new Set();
   list.forEach((p, i) => {
     const key = `${p.uid}:${p.id}`;
@@ -194,6 +232,16 @@ export function renderFeed() {
     if (host.children[i] !== el) host.insertBefore(el, host.children[i] || null);
   });
   for (const [key, el] of els) if (!keep.has(key)) { el.remove(); els.delete(key); }
+}
+
+// Jump to one of my memories (used by the picture grid on the profile page).
+export function showMemory(uid, id) {
+  setMemTab(uid === state.uid ? 'mine' : 'friends');
+  location.hash = '#posts';
+  setTimeout(() => {
+    const el = els.get(`${uid}:${id}`);
+    if (el) el.scrollIntoView({ block: 'center' });
+  }, 160);
 }
 
 function toggleLike(p, force) {
@@ -237,40 +285,60 @@ export function openComments(p) {
   });
 }
 
-export function openNewPost() {
-  let image = '';
+const MAX_PHOTOS = 4;
+
+export function openNewMemory() {
+  const photos = [];
+  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   openSheet({
-    title: 'New post', tall: true,
+    title: 'New memory', tall: true,
     html: `<form class="stack" novalidate>
-      <button type="button" class="photo-drop" data-pick>${ICON.camera}<span>Add a photo</span></button>
-      <input type="file" accept="image/*" hidden data-file>
-      <label class="field"><span>Caption</span><textarea name="caption" rows="3" maxlength="500" placeholder="Say something about it"></textarea></label>
+      <label class="field"><span>What was it?</span><input name="title" maxlength="80" placeholder="Lake Placid weekend" autocomplete="off"></label>
+      <label class="field"><span>When (optional)</span><input name="when" type="date" max="${today}"></label>
+      <div><div class="photo-grid" data-grid></div><p class="count" data-pcount></p></div>
+      <input type="file" accept="image/*" multiple hidden data-file>
+      <label class="field"><span>The story (optional)</span><textarea name="caption" rows="3" maxlength="500" placeholder="What happened? Who was there?"></textarea></label>
       <p class="form-error" role="alert" hidden></p>
-      <button class="btn primary big" type="submit">Share</button></form>`,
+      <button class="btn primary big" type="submit">Save memory</button></form>`,
     onMount(body, ctl) {
       const form = body.querySelector('form');
       const err = body.querySelector('.form-error');
+      const grid = body.querySelector('[data-grid]');
       const file = body.querySelector('[data-file]');
-      const drop = body.querySelector('[data-pick]');
-      drop.addEventListener('click', () => file.click());
+      const draw = () => {
+        grid.innerHTML = photos.map((src, i) => `<div class="ph"><img src="${src}" alt="Photo ${i + 1}"><button type="button" data-rm="${i}" aria-label="Remove photo ${i + 1}">${ICON.close}</button></div>`).join('')
+          + (photos.length < MAX_PHOTOS ? `<button type="button" class="add" data-pick>${ICON.camera}<span>${photos.length ? 'Add more' : 'Add photos'}</span></button>` : '');
+        body.querySelector('[data-pcount]').textContent = photos.length ? `${photos.length}/${MAX_PHOTOS} photos` : '';
+      };
+      draw();
+      grid.addEventListener('click', (e) => {
+        if (e.target.closest('[data-pick]')) file.click();
+        const rm = e.target.closest('[data-rm]');
+        if (rm) { photos.splice(+rm.dataset.rm, 1); draw(); }
+      });
       file.addEventListener('change', async () => {
-        if (!file.files[0]) return;
-        drop.classList.add('busy');
+        const picked = [...file.files].slice(0, MAX_PHOTOS - photos.length);
+        file.value = '';
+        if (!picked.length) return;
+        grid.classList.add('busy'); err.hidden = true;
         try {
-          image = await photoToDataUrl(file.files[0], { size: 1000, quality: 0.74 });
-          drop.classList.remove('busy'); drop.classList.add('has');
-          drop.innerHTML = `<img src="${image}" alt="Your photo">`;
-          err.hidden = true;
-        } catch (x) { drop.classList.remove('busy'); err.textContent = x.message; err.hidden = false; }
+          for (const f of picked) photos.push(await photoToDataUrl(f, { size: 1000, quality: 0.72, maxChars: 190000 }));
+        } catch (x) { err.textContent = x.message; err.hidden = false; }
+        grid.classList.remove('busy'); draw();
       });
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const caption = form.caption.value.trim();
-        if (!image && !caption) { err.textContent = 'Add a photo or write something.'; err.hidden = false; return; }
+        const title = form.title.value.trim();
+        if (!title) { err.textContent = 'Give it a title first.'; err.hidden = false; return; }
         const btn = form.querySelector('[type=submit]');
-        setBusy(btn, true, 'Sharing');
-        try { await B.createPost(state.uid, { image, caption }); ctl.close(); toast('Posted'); window.scrollTo(0, 0); $('#tab-posts').scrollTop = 0; }
-        catch (x) { err.textContent = B.friendly(x); err.hidden = false; setBusy(btn, false, 'Share'); }
+        setBusy(btn, true, 'Saving');
+        try {
+          await B.createMemory(state.uid, { title, when: form.when.value, caption: form.caption.value, images: photos });
+          ctl.close(); toast('Memory saved');
+          state.memTab = 'mine'; try { localStorage.setItem('crew.memtab', 'mine'); } catch { /* ignore */ }
+          renderFeed(); if (location.hash !== '#posts') location.hash = '#posts';
+          $('#tab-posts').scrollTop = 0;
+        } catch (x) { err.textContent = B.friendly(x); err.hidden = false; setBusy(btn, false, 'Save memory'); }
       });
     },
   });
@@ -281,6 +349,7 @@ export function initPosts() {
   $('#pins').addEventListener('click', (e) => {
     const b = e.target.closest('.pin'); if (b) openPinViewer(b.dataset.uid);
   });
+  $$('[data-mem]').forEach((b) => b.addEventListener('click', () => { setMemTab(b.dataset.mem); $('#tab-posts').scrollTo({ top: 0 }); }));
   feedEl.addEventListener('click', async (e) => {
     const el = e.target.closest('.post'); if (!el) return;
     const p = el._post;
@@ -288,15 +357,24 @@ export function initPosts() {
     else if (e.target.closest('[data-cmt]')) openComments(p);
     else if (e.target.closest('[data-who]')) openPinViewer(p.uid);
     else if (e.target.closest('[data-del]')) {
-      if (await confirmSheet({ title: 'Delete this post?', message: 'It will be gone for everyone.' })) {
+      if (await confirmSheet({ title: 'Delete this memory?', message: 'It will be gone for everyone.' })) {
         B.deletePost(p.uid, p.id).catch((x) => toast(B.friendly(x)));
       }
     }
   });
-  // double-tap the picture to like
-  let lastTap = 0; let lastEl = null;
+  // swiping through photos: keep the dots in step
+  feedEl.addEventListener('scroll', (e) => {
+    const t = e.target;
+    if (!t.classList || !t.classList.contains('mem-track')) return;
+    const i = Math.round(t.scrollLeft / Math.max(1, t.clientWidth));
+    t.parentElement.querySelectorAll('.mem-dots i').forEach((d, k) => d.classList.toggle('on', k === i));
+  }, true);
+  // double-tap the picture to like (a swipe doesn't count)
+  let lastTap = 0; let lastEl = null; let sx = 0; let sy = 0;
+  feedEl.addEventListener('pointerdown', (e) => { sx = e.clientX; sy = e.clientY; });
   feedEl.addEventListener('pointerup', (e) => {
     const media = e.target.closest('[data-media]'); if (!media) return;
+    if (Math.abs(e.clientX - sx) > 10 || Math.abs(e.clientY - sy) > 10) { lastTap = 0; return; }
     const now = Date.now();
     if (lastEl === media && now - lastTap < 320) {
       const el = media.closest('.post');
@@ -305,9 +383,9 @@ export function initPosts() {
       lastTap = 0;
     } else { lastTap = now; lastEl = media; }
   });
-  $('#fab-post').addEventListener('click', openNewPost);
+  $('#fab-post').addEventListener('click', openNewMemory);
   $('#feed-empty [data-add]').addEventListener('click', openFriends);
-  $('#feed-empty [data-post]').addEventListener('click', openNewPost);
+  $('#feed-empty [data-post]').addEventListener('click', openNewMemory);
   on('me', () => { renderPins(); renderFeed(); });
   on('friends', () => { renderPins(); renderFeed(); });
   on('posts', renderFeed);
