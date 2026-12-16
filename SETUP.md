@@ -62,7 +62,7 @@ Never put a service account key or any private key in this repo.
 
 ## Demo mode, for reference
 
-- You start with four pretend friends (Maya, Theo, Jordan, Sam), a few posts, and two chats.
+- You start with four pretend friends (Maya, Theo, Jordan, Sam), and two chats.
 - **Kai** has already sent you an invite. Accept it from the people icon.
 - Invite **@riley** and the invite is accepted after a couple of seconds.
 - Friends reply in chats and sometimes react.

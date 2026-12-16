@@ -20,27 +20,6 @@ const REPLIES = {
 };
 const REACTS = ['❤️', '😂', '👍', '‼️'];
 
-function art(seed, w = 720, h = 900) {
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  const g = c.getContext('2d');
-  const hue = (seed * 47) % 360;
-  const bg = g.createLinearGradient(0, 0, 0, h);
-  bg.addColorStop(0, `hsl(${hue},80%,72%)`);
-  bg.addColorStop(0.55, `hsl(${(hue + 40) % 360},75%,62%)`);
-  bg.addColorStop(1, `hsl(${(hue + 90) % 360},60%,38%)`);
-  g.fillStyle = bg; g.fillRect(0, 0, w, h);
-  g.fillStyle = `hsla(${(hue + 20) % 360},100%,88%,.9)`;
-  g.beginPath(); g.arc(w * (0.3 + (seed % 4) * 0.15), h * 0.3, w * 0.16, 0, 6.2832); g.fill();
-  for (let i = 0; i < 3; i++) {
-    g.fillStyle = `hsla(${(hue + 120 + i * 25) % 360},55%,${22 + i * 8}%,${0.55 + i * 0.15})`;
-    g.beginPath(); g.moveTo(0, h);
-    for (let x = 0; x <= w; x += 20) g.lineTo(x, h * (0.62 + i * 0.11) + Math.sin(x / w * (4 + i) + seed + i) * 34);
-    g.lineTo(w, h); g.closePath(); g.fill();
-  }
-  return c.toDataURL('image/jpeg', 0.6);
-}
-
 function pfp(name, hue) {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
@@ -69,9 +48,24 @@ export async function seedBots() {
   if (S.flush) S.flush();
 }
 
+// Earlier versions seeded four pretend posts. Remove them once from demo accounts that already have them.
+async function dropFakePosts(me) {
+  const gone = `crew.demo.postsGone.${me.uid}`;
+  if (localStorage.getItem(gone)) return;
+  const S = B.sdk(); const db = B.database();
+  const b = S.writeBatch(db);
+  [['bot_maya', 'p1'], ['bot_theo', 'p2'], ['bot_sam', 'p3'], ['bot_jordan', 'p4']].forEach(([uid, id]) => {
+    b.delete(S.doc(db, 'users', uid, 'posts', id, 'comments', 'c1'));
+    b.delete(S.doc(db, 'users', uid, 'posts', id));
+  });
+  await b.commit();
+  if (S.flush) S.flush();
+  localStorage.setItem(gone, '1');
+}
+
 export async function seedDemo(me) {
   const flag = `crew.demo.seeded.${me.uid}`;
-  if (localStorage.getItem(flag)) return;
+  if (localStorage.getItem(flag)) { await dropFakePosts(me); return; }
   await seedBots();
   const S = B.sdk(); const db = B.database();
   const t = Date.now();
@@ -83,13 +77,6 @@ export async function seedDemo(me) {
     b.set(S.doc(db, 'users', bot.uid, 'friends', me.uid), { since: mins(3000), nickname: '' });
   });
   b.set(S.doc(db, 'requests', `${KAI.uid}_${me.uid}`), { from: KAI.uid, to: me.uid, fromUsername: KAI.username, fromName: KAI.displayName, createdAt: mins(12) });
-
-  const post = (bot, id, caption, ago, likes, seed) => b.set(S.doc(db, 'users', bot.uid, 'posts', id), { caption, image: art(seed), createdAt: mins(ago), likes });
-  post(BOTS[0], 'p1', 'golden hour behind the gym', 35, [BOTS[1].uid, BOTS[3].uid], 3);
-  post(BOTS[1], 'p2', 'who took this and why is it so good', 190, [BOTS[0].uid], 7);
-  post(BOTS[3], 'p3', 'snow day when', 640, [], 11);
-  b.set(S.doc(db, 'users', BOTS[2].uid, 'posts', 'p4'), { caption: 'no photo just vibes. weekend plans??', createdAt: mins(900), likes: [BOTS[0].uid] });
-  b.set(S.doc(db, 'users', BOTS[0].uid, 'posts', 'p1', 'comments', 'c1'), { from: BOTS[1].uid, text: 'okay this is wallpaper material', createdAt: mins(30) });
 
   const names = { [me.uid]: me.displayName };
   BOTS.forEach((x) => { names[x.uid] = x.displayName; });
@@ -113,6 +100,7 @@ export async function seedDemo(me) {
 
   await b.commit();
   if (S.flush) S.flush();
+  localStorage.setItem(`crew.demo.postsGone.${me.uid}`, '1');
   localStorage.setItem(flag, '1');
 }
 
