@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Crew</title>
+<meta name="description" content="A private little social app for you and your friends.">
+<meta name="theme-color" content="#FFFFFF">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Crew">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/bricolage-wdth.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="fx" aria-hidden="true" hidden></canvas>
+
+<div id="boot" class="boot"><div class="boot-card"><div class="spin"></div><p>Crew</p></div></div>
+
+<div id="auth" class="screen" hidden></div>
+
+<div id="app" class="screen" hidden data-tab="posts">
+  <header class="top">
+    <h1 class="wordmark">Crew</h1>
+    <div class="top-actions">
+      <span class="btn-wrap"><button type="button" class="icon-btn" id="btn-friends" aria-label="Friends"></button>
+        <span class="badge" id="friends-badge" hidden>0</span></span>
+      <button type="button" class="me-btn" id="btn-me" aria-label="You and settings"></button>
+    </div>
+  </header>
+
+  <main id="tab-posts" class="tab" aria-label="Posts">
+    <section class="pins" aria-label="Friends' pins"><div class="pins-row" id="pins"></div></section>
+    <div id="feed" class="feed"></div>
+    <div id="feed-empty" class="empty" hidden>
+      <h2>Nothing here yet</h2>
+      <p>Posts from you and your friends show up here, newest first.</p>
+      <div class="btn-row"><button type="button" class="btn primary" data-post>Post something</button><button type="button" class="btn ghost" data-add>Add friends</button></div>
+    </div>
+  </main>
+
+  <main id="tab-chats" class="tab" aria-label="Chats" hidden>
+    <div class="tab-head"><h2>Chats</h2><button type="button" class="icon-btn" id="btn-compose" aria-label="New chat"></button></div>
+    <div id="chat-list" class="chat-list"></div>
+    <div id="chats-empty" class="empty" hidden>
+      <h2>No chats yet</h2>
+      <p>Start one with a friend, or make a group.</p>
+      <button type="button" class="btn primary" data-new>New chat</button>
+    </div>
+  </main>
+
+  <button type="button" class="fab" id="fab-post" aria-label="New post"></button>
+
+  <nav class="tabbar" aria-label="Main">
+    <button type="button" data-tab="posts" class="on" aria-selected="true"><span class="ti" id="tab-icon-posts"></span><span>Posts</span></button>
+    <button type="button" data-tab="chats" aria-selected="false"><span class="ti" id="tab-icon-chats"></span><i class="tdot" id="tab-dot" hidden></i><span>Chats</span></button>
+  </nav>
+</div>
+
+<div id="chatview" class="chatview" hidden></div>
+<div id="sheets"></div>
+<div id="toasts" aria-live="polite"></div>
+
+<noscript><p style="padding:24px;font:16px system-ui">Crew needs JavaScript to run.</p></noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

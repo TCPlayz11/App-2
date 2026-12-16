@@ -1,0 +1,213 @@
+rules_version = '2';
+
+// Crew database rules. Paste this whole file into
+// Firebase console > Firestore Database > Rules, then press Publish.
+//
+// The idea: nothing is public. You can read someone's profile and posts only if
+// they have accepted you as a friend. Chats are readable only by their members.
+// Friendships are written in pairs, and only the person receiving an invite can accept it.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // True when `owner` has me in their friends list (so I may see their stuff).
+    function isFriendOf(owner) {
+      return exists(/databases/$(database)/documents/users/$(owner)/friends/$(request.auth.uid));
+    }
+
+    function selfOrFriend(owner) {
+      return signedIn() && (request.auth.uid == owner || isFriendOf(owner));
+    }
+
+    // True for me, or for someone in my friends list.
+    function friendOrSelf(x) {
+      return x == request.auth.uid
+        || exists(/databases/$(database)/documents/users/$(request.auth.uid)/friends/$(x));
+    }
+
+    function isMember(chatId) {
+      return signedIn()
+        && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.memberIds;
+    }
+
+    /* ---------- usernames (one doc per name, so names stay unique) ---------- */
+    match /usernames/{name} {
+      allow get: if signedIn();
+      allow create: if signedIn()
+        && name.matches('^[a-z0-9_]{3,20}$')
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid;
+    }
+
+    /* ---------- profiles ---------- */
+    function validPin(p) {
+      return p == null || (p is map
+        && p.keys().hasOnly(['type', 'text', 'title', 'artist', 'url', 'color', 'at'])
+        && p.type in ['note', 'song']
+        && p.get('text', '').size() <= 120
+        && p.get('title', '').size() <= 80
+        && p.get('artist', '').size() <= 80
+        && p.get('url', '').size() <= 300
+        && p.get('color', '').size() <= 12);
+    }
+
+    function validProfile(d) {
+      return d.keys().hasOnly(['username', 'displayName', 'pfp', 'pin', 'createdAt'])
+        && d.username is string && d.username.matches('^[a-z0-9_]{3,20}$')
+        && d.displayName is string && d.displayName.size() >= 1 && d.displayName.size() <= 40
+        && d.get('pfp', '') is string && d.get('pfp', '').size() <= 80000
+        && d.createdAt is number
+        && validPin(d.get('pin', null));
+    }
+
+    match /users/{uid} {
+      allow get: if selfOrFriend(uid);
+      allow create: if signedIn() && request.auth.uid == uid && validProfile(request.resource.data);
+      allow update: if signedIn() && request.auth.uid == uid
+        && validProfile(request.resource.data)
+        && request.resource.data.username == resource.data.username;
+
+      /* ---------- friends: users/{uid}/friends/{other} ---------- */
+      match /friends/{other} {
+        allow read: if signedIn() && request.auth.uid == uid;
+
+        // Created in pairs by the person accepting an invite. The invite doc must exist.
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['since', 'nickname'])
+          && request.resource.data.since is number
+          && request.resource.data.nickname == ''
+          && (
+            (request.auth.uid == uid
+              && exists(/databases/$(database)/documents/requests/$(other + '_' + uid)))
+            || (request.auth.uid == other
+              && exists(/databases/$(database)/documents/requests/$(uid + '_' + other)))
+          );
+
+        // You can only change the nickname on your own side.
+        allow update: if signedIn() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nickname'])
+          && request.resource.data.nickname is string
+          && request.resource.data.nickname.size() <= 30;
+
+        // Either person can end a friendship.
+        allow delete: if signedIn() && (request.auth.uid == uid || request.auth.uid == other);
+      }
+
+      /* ---------- posts: users/{uid}/posts/{pid} ---------- */
+      function validPost(d) {
+        return d.keys().hasOnly(['image', 'caption', 'createdAt', 'likes'])
+          && d.caption is string && d.caption.size() <= 500
+          && d.get('image', '') is string && d.get('image', '').size() <= 700000
+          && (d.caption.size() > 0 || d.get('image', '').size() > 0)
+          && d.createdAt is number
+          && d.likes is list && d.likes.size() == 0;
+      }
+
+      // A like change may only add or remove my own id.
+      function likeOnly() {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])
+          && request.resource.data.likes is list
+          && request.resource.data.likes.size() <= 100
+          && request.resource.data.likes.toSet().difference(resource.data.likes.toSet()).hasOnly([request.auth.uid])
+          && resource.data.likes.toSet().difference(request.resource.data.likes.toSet()).hasOnly([request.auth.uid]);
+      }
+
+      match /posts/{pid} {
+        allow read: if selfOrFriend(uid);
+        allow create: if signedIn() && request.auth.uid == uid && validPost(request.resource.data);
+        allow update: if selfOrFriend(uid) && likeOnly();
+        allow delete: if signedIn() && request.auth.uid == uid;
+
+        match /comments/{cid} {
+          allow read: if selfOrFriend(uid);
+          allow create: if selfOrFriend(uid)
+            && request.resource.data.keys().hasOnly(['from', 'text', 'createdAt'])
+            && request.resource.data.from == request.auth.uid
+            && request.resource.data.text is string
+            && request.resource.data.text.size() > 0
+            && request.resource.data.text.size() <= 500
+            && request.resource.data.createdAt is number;
+          allow delete: if signedIn()
+            && (request.auth.uid == resource.data.from || request.auth.uid == uid);
+        }
+      }
+    }
+
+    /* ---------- friend invites: requests/{from}_{to} ---------- */
+    match /requests/{rid} {
+      allow read: if signedIn()
+        && (request.auth.uid == resource.data.from || request.auth.uid == resource.data.to);
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['from', 'to', 'fromUsername', 'fromName', 'toUsername', 'createdAt'])
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to is string
+        && request.resource.data.to != request.auth.uid
+        && rid == request.resource.data.from + '_' + request.resource.data.to
+        && request.resource.data.fromUsername is string
+        && request.resource.data.fromName is string
+        && request.resource.data.fromName.size() <= 40
+        && request.resource.data.toUsername is string
+        && request.resource.data.toUsername.size() <= 20;
+      allow delete: if signedIn()
+        && (request.auth.uid == resource.data.from || request.auth.uid == resource.data.to);
+    }
+
+    /* ---------- chats ---------- */
+    // Every person added must be one of the creator's friends. Up to 10 people.
+    function validChatCreate(d) {
+      return d.keys().hasOnly(['memberIds', 'names', 'name', 'isGroup', 'createdBy', 'createdAt', 'lastText', 'lastAt', 'lastFrom'])
+        && d.createdBy == request.auth.uid
+        && d.memberIds is list
+        && d.memberIds.size() >= 2 && d.memberIds.size() <= 10
+        && d.memberIds[0] == request.auth.uid
+        && (d.memberIds.size() < 2 || friendOrSelf(d.memberIds[1]))
+        && (d.memberIds.size() < 3 || friendOrSelf(d.memberIds[2]))
+        && (d.memberIds.size() < 4 || friendOrSelf(d.memberIds[3]))
+        && (d.memberIds.size() < 5 || friendOrSelf(d.memberIds[4]))
+        && (d.memberIds.size() < 6 || friendOrSelf(d.memberIds[5]))
+        && (d.memberIds.size() < 7 || friendOrSelf(d.memberIds[6]))
+        && (d.memberIds.size() < 8 || friendOrSelf(d.memberIds[7]))
+        && (d.memberIds.size() < 9 || friendOrSelf(d.memberIds[8]))
+        && (d.memberIds.size() < 10 || friendOrSelf(d.memberIds[9]))
+        && d.names is map
+        && d.name is string && d.name.size() <= 60
+        && d.isGroup is bool
+        && d.createdAt is number
+        && d.lastText == '' && d.lastFrom == '';
+    }
+
+    match /chats/{cid} {
+      allow read: if signedIn() && request.auth.uid in resource.data.memberIds;
+      allow create: if signedIn() && validChatCreate(request.resource.data);
+      // Members can only bump the "last message" preview.
+      allow update: if signedIn() && request.auth.uid in resource.data.memberIds
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastText', 'lastAt', 'lastFrom'])
+        && request.resource.data.lastText is string && request.resource.data.lastText.size() <= 200
+        && request.resource.data.lastFrom == request.auth.uid;
+
+      match /messages/{mid} {
+        allow read: if isMember(cid);
+        allow create: if isMember(cid)
+          && request.resource.data.keys().hasOnly(['from', 'text', 'createdAt', 'reactions'])
+          && request.resource.data.from == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 2000
+          && request.resource.data.createdAt is number
+          && request.resource.data.reactions is map
+          && request.resource.data.reactions.size() == 0;
+        // Tapbacks: you can only set or clear your own.
+        allow update: if isMember(cid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+          && request.resource.data.reactions.diff(resource.data.reactions).affectedKeys().hasOnly([request.auth.uid])
+          && (!(request.auth.uid in request.resource.data.reactions)
+            || (request.resource.data.reactions[request.auth.uid] is string
+              && request.resource.data.reactions[request.auth.uid].size() <= 8));
+      }
+    }
+  }
+}
