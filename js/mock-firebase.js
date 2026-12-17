@@ -292,6 +292,19 @@ export async function updatePassword(user, next) {
   a.users[key].hash = await sha(next);
   writeAuth(a);
 }
+// Demo mode has no inbox, so this only checks the address. demoResetPassword is what actually works in the demo.
+export async function sendPasswordResetEmail(_auth, email) {
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(email).trim())) throw authErr('auth/invalid-email');
+}
+// Demo only: everything is on this phone anyway, so a new password can be set without the old one.
+export async function demoResetPassword(email, next) {
+  if (String(next).length < 6) throw authErr('auth/weak-password');
+  const a = readAuth();
+  const u = a.users[String(email).trim().toLowerCase()];
+  if (!u) throw authErr('auth/user-not-found');
+  u.hash = await sha(next);
+  writeAuth(a);
+}
 export async function signOut() {
   const a = readAuth();
   a.current = null;

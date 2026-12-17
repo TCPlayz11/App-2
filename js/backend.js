@@ -106,6 +106,19 @@ export async function changePassword(current, next) {
   await S.updatePassword(auth.currentUser, next);
 }
 
+// Forgot the password? Firebase emails a link that sets a new one. Nothing is revealed about whether the address has an account.
+export async function sendReset(email) {
+  const e = String(email).trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw fail('auth/invalid-email');
+  await S.sendPasswordResetEmail(auth, e);
+}
+// Demo mode only (there is no inbox): set a new password right on the phone.
+export async function demoResetPassword(email, next) {
+  if (!isDemo) throw fail('auth/operation-not-allowed');
+  await S.demoResetPassword(email, next);
+}
+export const currentEmail = () => (auth && auth.currentUser && auth.currentUser.email) || '';
+
 /* ---------- profile ---------- */
 export function watchProfile(uid, cb, onErr) {
   return S.onSnapshot(

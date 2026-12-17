@@ -12,13 +12,15 @@ export function renderAuth(root, { demo, onDone }) {
   const hero = `<div class="auth-hero">${LOGO}<h1 class="wordmark">Crew</h1><p>Your people. Nobody else.</p></div>`;
   const demoNote = demo ? '<p class="demo-note">Demo mode: everything stays on this phone, so you are the only one here. Add your Firebase keys to add real friends.</p>' : '';
 
-  function login() {
+  function login(notice = '') {
     root.innerHTML = `<div class="auth">${hero}
       <form class="auth-form" id="login-form" novalidate>
         <label class="field"><span>Email</span><input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" required></label>
         <label class="field"><span>Password</span><input name="password" type="password" autocomplete="current-password" required></label>
         <p class="form-error" role="alert" hidden></p>
+        ${notice ? `<p class="form-ok" role="status">${esc(notice)}</p>` : ''}
         <button class="btn primary big" type="submit">Sign in</button>
+        <button class="text-btn" type="button" id="to-reset">Forgot password?</button>
       </form>
       <div class="auth-foot">${demoNote}<p>New here?</p><button class="btn ghost medium" type="button" id="to-signup">Make a new account</button></div>
     </div>`;
@@ -34,6 +36,44 @@ export function renderAuth(root, { demo, onDone }) {
       try { await B.signIn(email, password); } catch (x) { err.textContent = B.friendly(x); err.hidden = false; setBusy(btn, false, 'Sign in'); }
     });
     $('#to-signup', root).addEventListener('click', signup);
+    $('#to-reset', root).addEventListener('click', () => reset(form.email.value.trim()));
+  }
+
+  // Forgot the password. Live: Firebase emails a link. Demo: no inbox, so set a new one right here.
+  function reset(prefill = '') {
+    root.innerHTML = `<div class="auth">
+      <button class="icon-btn back" type="button" id="to-login" aria-label="Back to sign in">${ICON.back}</button>
+      <div class="auth-hero small"><h1 class="wordmark">Reset password</h1>
+        <p>${demo ? 'Demo mode has no email, so you can pick a new password right here.' : "Enter your email and we'll send a link to pick a new one."}</p></div>
+      <form class="auth-form" id="reset-form" novalidate>
+        <label class="field"><span>Email</span><input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" value="${esc(prefill)}" required></label>
+        ${demo ? `<label class="field"><span>New password</span><input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="8 or more characters" required></label>` : ''}
+        <p class="form-error" role="alert" hidden></p>
+        <button class="btn primary big" type="submit">${demo ? 'Set new password' : 'Send reset link'}</button>
+      </form></div>`;
+    $('#to-login', root).addEventListener('click', () => login());
+    const form = $('#reset-form', root);
+    const err = $('.form-error', form);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = form.email.value.trim();
+      err.hidden = true;
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { err.textContent = "That email doesn't look right."; err.hidden = false; return; }
+      if (demo && form.password.value.length < 8) { err.textContent = 'Pick a password with 8 or more characters.'; err.hidden = false; return; }
+      const btn = $('button[type=submit]', form);
+      setBusy(btn, true, demo ? 'Saving' : 'Sending');
+      try {
+        if (demo) { await B.demoResetPassword(email, form.password.value); login('Password changed. Sign in with the new one.'); return; }
+        await B.sendReset(email);
+        root.innerHTML = `<div class="auth"><div class="auth-hero small"><h1 class="wordmark">Check your email</h1>
+          <p>If there is a Crew account for ${esc(email)}, a link to pick a new password is on its way. Look in spam too.</p></div>
+          <button class="btn primary big" type="button" id="back">Back to sign in</button></div>`;
+        $('#back', root).addEventListener('click', () => login());
+      } catch (x) {
+        err.textContent = x && x.code === 'auth/user-not-found' && demo ? 'No demo account with that email on this phone.' : B.friendly(x);
+        err.hidden = false; setBusy(btn, false, demo ? 'Set new password' : 'Send reset link');
+      }
+    });
   }
 
   function signup() {

@@ -54,6 +54,10 @@ Go to **console.firebase.google.com** and sign in with a Google account. Stay on
 | Still in demo mode after pasting | The change hasn't deployed yet, or one of `apiKey`, `projectId`, `appId` is empty. Wait a minute and use **Me → Refresh app**. |
 | Old version keeps showing | **Me → Refresh app**, or close and reopen the app twice. |
 
+## Forgot your password
+
+On the sign-in screen, tap **Forgot password?** and enter your email. Firebase sends a link (check spam), you pick a new password there, then sign in as normal. If you're already signed in, **Me → Change password → Forgot your current password?** sends the link to your account's email. In demo mode there's no inbox, so the same screens let you set a new password right on the phone.
+
 ## Is it safe to put the config in a public repo?
 
 Yes. Firebase web config values identify your project, they aren't passwords, and Firebase's docs treat them as public. What protects the data is `firestore.rules`: only signed-in users can write their own stuff, and you can only read posts and profiles of people who are already your friend. Don't skip publishing them.

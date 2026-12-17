@@ -39,30 +39,50 @@ export function renderMeTop() {
     </section>`;
 }
 
+const maskEmail = (m) => m.replace(/^(.).*(@.*)$/, '$1***$2');
+
 function openChangePassword() {
   openSheet({
     title: 'Change password',
     html: `<form class="stack" novalidate autocomplete="off">
-      <label class="field"><span>Current password</span><input name="cur" type="password" autocomplete="current-password"></label>
+      <label class="field" data-cur><span>Current password</span><input name="cur" type="password" autocomplete="current-password"></label>
       <label class="field"><span>New password</span><input name="n1" type="password" autocomplete="new-password" placeholder="At least 8 characters"></label>
       <label class="field"><span>New password again</span><input name="n2" type="password" autocomplete="new-password"></label>
       <p class="form-error" role="alert" hidden></p>
-      <button class="btn primary big" type="submit">Change password</button></form>`,
+      <button class="btn primary big" type="submit">Change password</button>
+      <button class="text-btn" type="button" data-forgot>Forgot your current password?</button></form>`,
     onMount(body, ctl) {
       const form = body.querySelector('form');
       const err = body.querySelector('.form-error');
       const bad = (m) => { err.textContent = m; err.hidden = false; };
+      const forgot = body.querySelector('[data-forgot]');
+      let noOld = false; // demo only: skip the current password
+      forgot.addEventListener('click', async () => {
+        err.hidden = true;
+        if (B.isDemo) {
+          noOld = true;
+          body.querySelector('[data-cur]').hidden = true;
+          forgot.hidden = true;
+          body.querySelector('[type=submit]').textContent = 'Set new password';
+          return;
+        }
+        const mail = B.currentEmail();
+        if (!mail) return bad('No email on this account.');
+        setBusy(forgot, true, 'Sending');
+        try { await B.sendReset(mail); ctl.close(); toast(`Reset link sent to ${maskEmail(mail)}`); }
+        catch (x) { bad(B.friendly(x)); setBusy(forgot, false, 'Forgot your current password?'); }
+      });
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         err.hidden = true;
         const cur = form.cur.value; const n1 = form.n1.value; const n2 = form.n2.value;
-        if (!cur) return bad('Type your current password.');
+        if (!cur && !noOld) return bad('Type your current password.');
         if (n1.length < 8) return bad('The new password needs at least 8 characters.');
-        if (n1 === cur) return bad('Pick a password different from your current one.');
+        if (cur && n1 === cur) return bad('Pick a password different from your current one.');
         if (n1 !== n2) return bad("The two new passwords don't match.");
         const btn = form.querySelector('[type=submit]');
         setBusy(btn, true, 'Changing');
-        try { await B.changePassword(cur, n1); ctl.close(); toast('Password changed'); }
+        try { if (noOld) await B.demoResetPassword(B.currentEmail(), n1); else await B.changePassword(cur, n1); ctl.close(); toast('Password changed'); }
         catch (x) { bad(B.friendly(x)); setBusy(btn, false, 'Change password'); }
       });
     },
