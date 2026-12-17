@@ -2,7 +2,7 @@
 // It asks the network first for app files, so a new version shows up the next time you open Crew.
 // Bump CACHE (and js/version.js) when you change any file.
 
-const CACHE = 'crew-v4';
+const CACHE = 'crew-v5';
 const ASSETS = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
   './js/app.js', './js/auth.js', './js/backend.js', './js/chats.js', './js/config.js', './js/demo.js',

@@ -37,6 +37,8 @@ Follow [SETUP.md](SETUP.md). It's about 10 minutes and works from a phone.
 
 ## Updating the app
 
+The `apple-mobile-web-app-*` meta tags in `index.html` are read only when the app is added to the Home Screen. If you change one, delete the Home Screen icon and add it again. (Crew leaves out `black-translucent` on purpose: on iOS 26 it makes Home Screen apps end about 59pt short of the bottom.)
+
 When you change files and want phones to pick it up quickly, bump `VERSION` in `js/version.js` and `CACHE` in `sw.js` together (same number). Your profile shows the version, and **Me → Refresh app** pulls the newest files.
 
 ## How the data is laid out

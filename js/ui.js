@@ -37,7 +37,10 @@ export function trackViewport() {
     // Some iPhones give a home-screen app a page that stops short of the real bottom edge.
     // The solid tab bar is painted into that gap (see html background), so only trim its own bottom padding.
     const portrait = window.innerHeight >= window.innerWidth;
-    const gap = isStandalone() && portrait ? Math.round(screen.height - window.innerHeight) : 0;
+    // Only when the page is drawn under the status bar (top inset > 0). With a normal status bar the page
+    // simply starts below it, so screen.height - innerHeight is the status bar and not a gap.
+    const underBar = isStandalone() && portrait && safeInsets().top > 0;
+    const gap = underBar ? Math.round(screen.height - window.innerHeight) : 0;
     const keyboard = vv && vv.height < window.innerHeight - 120;
     if (gap >= 20 && gap <= 140 && !keyboard) {
       root.style.setProperty('--tab-pad-b', `${Math.max(8, Math.round(safeInsets().bottom) - gap)}px`);

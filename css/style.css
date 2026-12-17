@@ -339,8 +339,8 @@ svg { width: 24px; height: 24px; display: block; }
 .sheet-wrap { position: fixed; left: 0; right: 0; top: var(--vvtop, 0px); height: var(--vvh, 100dvh); z-index: 50; display: flex; align-items: flex-end; justify-content: center; opacity: 0; pointer-events: none; transition: opacity .2s; }
 .sheet-wrap.in { opacity: 1; pointer-events: auto; }
 .scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, .5); }
-.sheet { position: relative; width: min(100%, 520px); max-height: calc(100% - 20px); display: flex; flex-direction: column; background: var(--sheet); color: var(--ink); border-radius: 28px 28px 0 0; padding-bottom: var(--safe-b); transform: translateY(100%); transition: transform .3s cubic-bezier(.2, .9, .25, 1); box-shadow: 0 -10px 40px rgba(0, 0, 0, .3); }
-.sheet.tall { height: calc(100% - 20px); }
+.sheet { position: relative; width: min(100%, 520px); max-height: calc(100% - var(--safe-t) - 28px); display: flex; flex-direction: column; background: var(--sheet); color: var(--ink); border-radius: 28px 28px 0 0; padding-bottom: var(--safe-b); transform: translateY(100%); transition: transform .3s cubic-bezier(.2, .9, .25, 1); box-shadow: 0 -10px 40px rgba(0, 0, 0, .3); }
+.sheet.tall { height: calc(100% - var(--safe-t) - 28px); }
 .sheet-wrap.in .sheet { transform: none; }
 .grab { width: 38px; height: 5px; border-radius: 3px; background: rgba(var(--ink-rgb), .22); margin: 8px auto 0; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px 6px 20px; }
