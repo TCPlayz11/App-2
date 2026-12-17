@@ -131,7 +131,9 @@ export function openPinEditor() {
 /* =========================================================
    Memories (stored as "posts" documents: title, date, story, up to 4 photos)
    ========================================================= */
-const els = new Map(); // "uid:id" -> element
+const els = new Map(); // friends' feed: "uid:id" -> element
+const elsMine = new Map(); // my memories on the profile page
+let mineLimit = 5;
 const imgsOf = (p) => memoryImages(p).map(safeImg).filter(Boolean);
 const memTitle = (p) => (p.title || '').trim() || (p.caption || '').trim().split('\n')[0].slice(0, 60) || 'Memory';
 
@@ -171,7 +173,10 @@ function fillPost(el, p) {
     const title = `<div class="mem-title">${date ? `<span class="mem-date">${esc(date)}</span>` : ''}<h3>${esc(memTitle(p))}</h3></div>`;
     if (imgs.length) {
       media.innerHTML = `<div class="mem-track">${imgs.map((i) => `<img src="${i}" alt="" draggable="false">`).join('')}</div><div class="mem-shade"></div>${title}
-        ${imgs.length > 1 ? `<div class="mem-dots">${imgs.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}<i class="burst">${ICON.heartFill}</i>`;
+        ${imgs.length > 1 ? `<div class="mem-dots">${imgs.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>
+        <span class="mem-count">1/${imgs.length}</span>
+        <button type="button" class="mem-nav prev" data-nav="-1" aria-label="Previous photo" hidden>${ICON.back}</button>
+        <button type="button" class="mem-nav next" data-nav="1" aria-label="Next photo">${ICON.back}</button>` : ''}<i class="burst">${ICON.heartFill}</i>`;
     } else {
       media.classList.add('is-text');
       media.innerHTML = `<div class="textcard" style="--h:${hashHue(memTitle(p))}">${title}</div><i class="burst">${ICON.heartFill}</i>`;
@@ -190,58 +195,56 @@ function fillPost(el, p) {
   btn.querySelector('b').textContent = likes.length ? String(likes.length) : '';
 }
 
-function syncSeg() {
-  $$('[data-mem]').forEach((b) => {
-    const on_ = b.dataset.mem === state.memTab;
-    b.classList.toggle('on', on_); b.setAttribute('aria-selected', on_);
-  });
-}
-
-export function setMemTab(kind) {
-  state.memTab = kind === 'mine' ? 'mine' : 'friends';
-  try { localStorage.setItem('crew.memtab', state.memTab); } catch { /* ignore */ }
-  renderFeed();
-}
-
-export function renderFeed() {
-  const host = $('#feed');
-  if (!host || !state.me) return;
-  syncSeg();
-  const list = memories(state.memTab);
-  const empty = $('#feed-empty');
-  empty.hidden = list.length > 0;
-  if (!empty.hidden) {
-    const mine = state.memTab === 'mine';
-    empty.querySelector('[data-e-title]').textContent = mine ? 'No memories yet' : 'Nothing here yet';
-    empty.querySelector('[data-e-text]').textContent = mine
-      ? 'Trips, nights out, small wins. Add your first one.'
-      : "When a friend shares a memory, it shows up here.";
-    empty.querySelector('[data-add]').hidden = mine;
-  }
+// Draw a list of memory cards into a host, reusing elements so photos don't reload.
+function syncList(host, list, map) {
   const keep = new Set();
   list.forEach((p, i) => {
     const key = `${p.uid}:${p.id}`;
     keep.add(key);
-    let el = els.get(key);
+    let el = map.get(key);
     if (!el) {
       const t = document.createElement('div'); t.innerHTML = postHtml();
-      el = t.firstElementChild; el.dataset.key = key; els.set(key, el);
+      el = t.firstElementChild; el.dataset.key = key; map.set(key, el);
     }
     el._post = p;
     fillPost(el, p);
     if (host.children[i] !== el) host.insertBefore(el, host.children[i] || null);
   });
-  for (const [key, el] of els) if (!keep.has(key)) { el.remove(); els.delete(key); }
+  for (const [key, el] of map) if (!keep.has(key)) { el.remove(); map.delete(key); }
 }
 
-// Jump to one of my memories (used by the picture grid on the profile page).
+// The Memories tab: what my friends shared.
+export function renderFeed() {
+  const host = $('#feed');
+  if (!host || !state.me) return;
+  const list = memories('friends');
+  $('#feed-empty').hidden = list.length > 0;
+  syncList(host, list, els);
+}
+
+// The profile page: my own memories, newest first, a few at a time.
+export function renderMine() {
+  const host = $('#me-feed');
+  if (!host || !state.me) return;
+  const all = memories('mine');
+  $('#me-empty').hidden = all.length > 0;
+  $('#me-more').hidden = all.length <= mineLimit;
+  syncList(host, all.slice(0, mineLimit), elsMine);
+}
+
+// Jump to a memory. Mine live on the profile page, friends' on the Memories tab.
 export function showMemory(uid, id) {
-  setMemTab(uid === state.uid ? 'mine' : 'friends');
-  location.hash = '#posts';
-  setTimeout(() => {
-    const el = els.get(`${uid}:${id}`);
-    if (el) el.scrollIntoView({ block: 'center' });
-  }, 160);
+  const find = () => {
+    if (uid === state.uid) {
+      const idx = memories('mine').findIndex((p) => p.id === id);
+      if (idx >= mineLimit) mineLimit = idx + 1;
+      renderMine();
+    }
+    return (uid === state.uid ? elsMine : els).get(`${uid}:${id}`);
+  };
+  const target = uid === state.uid ? '#me' : '#posts';
+  if (location.hash !== target) location.hash = target;
+  setTimeout(() => { const el = find(); if (el) el.scrollIntoView({ block: 'center' }); }, 200);
 }
 
 function toggleLike(p, force) {
@@ -335,9 +338,8 @@ export function openNewMemory() {
         try {
           await B.createMemory(state.uid, { title, when: form.when.value, caption: form.caption.value, images: photos });
           ctl.close(); toast('Memory saved');
-          state.memTab = 'mine'; try { localStorage.setItem('crew.memtab', 'mine'); } catch { /* ignore */ }
-          renderFeed(); if (location.hash !== '#posts') location.hash = '#posts';
-          $('#tab-posts').scrollTop = 0;
+          if (location.hash !== '#me') location.hash = '#me';
+          setTimeout(() => { renderMine(); const sec = $('#me-memories'); if (sec) sec.scrollIntoView({ block: 'start' }); }, 220);
         } catch (x) { err.textContent = B.friendly(x); err.hidden = false; setBusy(btn, false, 'Save memory'); }
       });
     },
@@ -345,49 +347,76 @@ export function openNewMemory() {
 }
 
 export function initPosts() {
-  const feedEl = $('#feed');
   $('#pins').addEventListener('click', (e) => {
     const b = e.target.closest('.pin'); if (b) openPinViewer(b.dataset.uid);
   });
-  $$('[data-mem]').forEach((b) => b.addEventListener('click', () => { setMemTab(b.dataset.mem); $('#tab-posts').scrollTo({ top: 0 }); }));
-  feedEl.addEventListener('click', async (e) => {
-    const el = e.target.closest('.post'); if (!el) return;
-    const p = el._post;
-    if (e.target.closest('[data-like]')) toggleLike(p);
-    else if (e.target.closest('[data-cmt]')) openComments(p);
-    else if (e.target.closest('[data-who]')) openPinViewer(p.uid);
-    else if (e.target.closest('[data-del]')) {
-      if (await confirmSheet({ title: 'Delete this memory?', message: 'It will be gone for everyone.' })) {
-        B.deletePost(p.uid, p.id).catch((x) => toast(B.friendly(x)));
+
+  // The same card behaviour on the Memories tab and on the profile page.
+  const wire = (listEl) => {
+    listEl.addEventListener('click', async (e) => {
+      const el = e.target.closest('.post'); if (!el) return;
+      const p = el._post;
+      const nav = e.target.closest('[data-nav]');
+      if (nav) {
+        const track = el.querySelector('.mem-track');
+        if (track) {
+          const n = track.children.length; const w = track.clientWidth;
+          const cur = track._to != null ? track._to : Math.round(track.scrollLeft / Math.max(1, w));
+          track._to = Math.max(0, Math.min(n - 1, cur + Number(nav.dataset.nav)));
+          track.scrollTo({ left: track._to * w, behavior: 'smooth' });
+          clearTimeout(track._toT); track._toT = setTimeout(() => { track._to = null; }, 600);
+        }
+        return;
       }
-    }
-  });
-  // swiping through photos: keep the dots in step
-  feedEl.addEventListener('scroll', (e) => {
-    const t = e.target;
-    if (!t.classList || !t.classList.contains('mem-track')) return;
-    const i = Math.round(t.scrollLeft / Math.max(1, t.clientWidth));
-    t.parentElement.querySelectorAll('.mem-dots i').forEach((d, k) => d.classList.toggle('on', k === i));
-  }, true);
-  // double-tap the picture to like (a swipe doesn't count)
-  let lastTap = 0; let lastEl = null; let sx = 0; let sy = 0;
-  feedEl.addEventListener('pointerdown', (e) => { sx = e.clientX; sy = e.clientY; });
-  feedEl.addEventListener('pointerup', (e) => {
-    const media = e.target.closest('[data-media]'); if (!media) return;
-    if (Math.abs(e.clientX - sx) > 10 || Math.abs(e.clientY - sy) > 10) { lastTap = 0; return; }
-    const now = Date.now();
-    if (lastEl === media && now - lastTap < 320) {
-      const el = media.closest('.post');
-      media.classList.remove('pop'); void media.offsetWidth; media.classList.add('pop');
-      toggleLike(el._post, true);
-      lastTap = 0;
-    } else { lastTap = now; lastEl = media; }
-  });
+      if (e.target.closest('[data-like]')) toggleLike(p);
+      else if (e.target.closest('[data-cmt]')) openComments(p);
+      else if (e.target.closest('[data-who]')) openPinViewer(p.uid);
+      else if (e.target.closest('[data-del]')) {
+        if (await confirmSheet({ title: 'Delete this memory?', message: 'It will be gone for everyone.' })) {
+          B.deletePost(p.uid, p.id).catch((x) => toast(B.friendly(x)));
+        }
+      }
+    });
+    // swiping through photos: keep the dots, the 1/3 counter and the arrows in step
+    listEl.addEventListener('scroll', (e) => {
+      const t = e.target;
+      if (!t.classList || !t.classList.contains('mem-track')) return;
+      const n = t.children.length;
+      const i = Math.min(n - 1, Math.round(t.scrollLeft / Math.max(1, t.clientWidth)));
+      const media = t.parentElement;
+      media.querySelectorAll('.mem-dots i').forEach((d, k) => d.classList.toggle('on', k === i));
+      const c = media.querySelector('.mem-count'); if (c) c.textContent = `${i + 1}/${n}`;
+      const pv = media.querySelector('.mem-nav.prev'); if (pv) pv.hidden = i === 0;
+      const nx = media.querySelector('.mem-nav.next'); if (nx) nx.hidden = i >= n - 1;
+    }, true);
+    // double-tap the picture to like (a swipe or an arrow tap doesn't count)
+    let lastTap = 0; let lastEl = null; let sx = 0; let sy = 0;
+    listEl.addEventListener('pointerdown', (e) => { sx = e.clientX; sy = e.clientY; });
+    listEl.addEventListener('pointerup', (e) => {
+      if (e.target.closest('[data-nav]')) { lastTap = 0; return; }
+      const media = e.target.closest('[data-media]'); if (!media) return;
+      if (Math.abs(e.clientX - sx) > 10 || Math.abs(e.clientY - sy) > 10) { lastTap = 0; return; }
+      const now = Date.now();
+      if (lastEl === media && now - lastTap < 320) {
+        const el = media.closest('.post');
+        media.classList.remove('pop'); void media.offsetWidth; media.classList.add('pop');
+        toggleLike(el._post, true);
+        lastTap = 0;
+      } else { lastTap = now; lastEl = media; }
+    });
+  };
+  wire($('#feed')); wire($('#me-feed'));
+
   $('#fab-post').addEventListener('click', openNewMemory);
   $('#feed-empty [data-add]').addEventListener('click', openFriends);
   $('#feed-empty [data-post]').addEventListener('click', openNewMemory);
-  on('me', () => { renderPins(); renderFeed(); });
-  on('friends', () => { renderPins(); renderFeed(); });
-  on('posts', renderFeed);
-  setInterval(() => { if (state.me && !document.hidden) renderFeed(); }, 60000);
+  $('#me-add').addEventListener('click', openNewMemory);
+  $('#me-empty [data-post]').addEventListener('click', openNewMemory);
+  $('#me-more').addEventListener('click', () => { mineLimit += 6; renderMine(); });
+
+  const redraw = () => { renderFeed(); if (state.tab === 'me') renderMine(); };
+  on('me', () => { renderPins(); redraw(); });
+  on('friends', () => { renderPins(); redraw(); });
+  on('posts', redraw);
+  setInterval(() => { if (state.me && !document.hidden) redraw(); }, 60000);
 }

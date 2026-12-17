@@ -9,7 +9,6 @@ export const state = {
   posts: {},         // uid -> [post]
   chats: [],
   tab: 'posts',
-  memTab: (() => { try { return localStorage.getItem('crew.memtab') === 'mine' ? 'mine' : 'friends'; } catch { return 'friends'; } })(),
 };
 
 const subs = {};

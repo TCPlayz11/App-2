@@ -1,2 +1,2 @@
 // Keep in step with CACHE in sw.js.
-export const VERSION = '7';
+export const VERSION = '8';

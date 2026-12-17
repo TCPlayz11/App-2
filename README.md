@@ -2,7 +2,7 @@
 
 A private social app for one friend group. Memories (trips and things you've done), chats like iMessage, and where Stories would be, a row of everyone's profile pictures. Tap a friend to see what they've pinned: a note or a song.
 
-- **Memories**: a title, a date, up to 4 photos and a story. One toggle switches between **My memories** and **Friends**. Likes and comments.
+- **Memories tab**: what your friends shared. **Your profile** holds your own memories (a title, a date, up to 4 photos and a story, with likes and comments). Photos slide: swipe, or use the arrows and the 1/3 counter.
 - **Chats**: one-on-one and group chats (up to 10 people), tapbacks, live updates. The **+** next to the message box adds photos, polls and events (with Going / Maybe / Can't).
 - **You tab**: your picture, pin, a grid of your pictures, theme, change password, and the app version.
 - **Pins**: pin a note or a song link to your profile picture. Tap to see it.
@@ -54,7 +54,7 @@ Photos are shrunk on the phone and stored inside the documents as small JPEGs, s
 
 ## Known limits
 
-No push notifications (it's a web app), group chats cap at 10, the Friends feed shows each friend's 15 newest memories, photos are shrunk to roughly 1000 px.
+No push notifications (it's a web app), group chats cap at 10, the Memories tab shows each friend's 15 newest memories, and your profile loads your 60 newest, five at a time, photos are shrunk to roughly 1000 px.
 
 ## Honest status
 

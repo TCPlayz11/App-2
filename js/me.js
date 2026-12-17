@@ -4,7 +4,7 @@ import { state, on, memoryImages, friendList } from './state.js';
 import { avatar, safeImg, openSheet, confirmSheet, toast, setBusy, layoutInfo, recentErrors, clearErrors, setGuides } from './ui.js';
 import { THEMES, themeVars, savedThemeId, applyTheme } from './themes.js';
 import { photoToDataUrl } from './images.js';
-import { openPinViewer, showMemory, PIN_COLORS } from './posts.js';
+import { openPinViewer, showMemory, renderMine, PIN_COLORS } from './posts.js';
 import { VERSION } from './version.js';
 
 /* =========================================================
@@ -30,7 +30,8 @@ export function renderMeTop() {
       <p class="me-user">@${esc(p.username)}</p>
       <button type="button" class="me-pin" data-pin aria-label="Your pin">${pinInner}</button>
       <div class="me-stats"><span><b>${mine.length}</b>memories</span><span><b>${friendList().length}</b>friends</span></div>
-      <p class="ver-chip" id="me-version">Crew v${esc(VERSION)}</p>
+      <div class="chip-row"><p class="ver-chip" id="me-version">Crew v${esc(VERSION)}</p>
+        <button type="button" class="ver-chip as-btn" data-jump>Settings ↓</button></div>
     </section>
     <section class="me-sec"><h3>Your pictures</h3>
       ${pics.length
@@ -167,6 +168,7 @@ export function initMe() {
   $('#me-top').addEventListener('click', (e) => {
     if (e.target.closest('[data-pfp]')) file.click();
     else if (e.target.closest('[data-pin]')) openPinViewer(state.uid);
+    else if (e.target.closest('[data-jump]')) $('#me-settings').scrollIntoView({ behavior: 'smooth', block: 'start' });
     else {
       const g = e.target.closest('[data-g]');
       if (g) showMemory(state.uid, g.dataset.g);
@@ -247,6 +249,7 @@ export function initMe() {
 
 export function enterMe() {
   renderMeTop();
+  renderMine();
   renderDev();
   const f = $('#me-settings [data-name]');
   if (f && state.me && document.activeElement !== f.n) f.n.value = state.me.displayName;
