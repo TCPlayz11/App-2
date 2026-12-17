@@ -6,6 +6,7 @@ A private social app for one friend group. Memories (trips and things you've don
 - **Chats**: one-on-one and group chats (up to 10 people), tapbacks, live updates. The **+** next to the message box adds photos, polls and events (with Going / Maybe / Can't).
 - **You tab**: your picture, pin, a grid of your pictures, theme, change password, and the app version.
 - **Pins**: pin a note or a song link to your profile picture. Tap to see it.
+- **Dev tools**: signed in as the username `cameron`, the You tab gets extra tools (screen diagnostics, layout guides, an error log and a copy-debug-info button). Nobody else sees them. This is cosmetic only: it unlocks nothing in the database, so register `cameron` first and change `DEV_USERS` in `js/me.js` to add more.
 - **Accounts**: email and password. Add friends by username, they accept, you can give them a nickname.
 - **Themes**: white, black, sunset, bubblegum, ocean, aurora, plus animated scenes: snow, beach, forest.
 

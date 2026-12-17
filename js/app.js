@@ -3,7 +3,7 @@ import { $, $$, esc, ICON } from './util.js';
 import { state, on, emit, resetState, unreadCount } from './state.js';
 import { applyTheme, savedThemeId } from './themes.js';
 import { initFx } from './fx.js';
-import { trackViewport, avatar, toast, closeAllSheets } from './ui.js';
+import { trackViewport, avatar, toast, closeAllSheets, logError, trackErrors, setGuides } from './ui.js';
 import { renderAuth, authFlow } from './auth.js';
 import { initPosts } from './posts.js';
 import { initChats, renderChatList, showChat, hideChat } from './chats.js';
@@ -33,6 +33,7 @@ function fatal(message, { retry = true } = {}) {
 }
 
 function reportError(e) {
+  logError(`${(e && e.code) || ''} ${(e && e.message) || e}`.trim());
   if (reported) return;
   reported = true;
   toast(e && e.code === 'permission-denied'
@@ -138,7 +139,7 @@ function stopSession() {
   Object.values(profSubs).forEach((s) => s()); Object.keys(profSubs).forEach((k) => delete profSubs[k]);
   Object.values(postSubs).forEach((s) => s()); Object.keys(postSubs).forEach((k) => delete postSubs[k]);
   if (stopBots) { stopBots(); stopBots = null; }
-  closeAllSheets(); hideChat(); resetState(); reported = false;
+  closeAllSheets(); hideChat(); resetState(); reported = false; setGuides(false);
   $('#feed').innerHTML = ''; $('#pins').innerHTML = ''; $('#chat-list').innerHTML = ''; $('#me-top').innerHTML = '';
 }
 
@@ -173,6 +174,7 @@ async function boot() {
   applyTheme(savedThemeId(), { save: false });
   initFx($('#fx'));
   applyTheme(savedThemeId(), { save: false });
+  trackErrors();
   trackViewport();
   registerSW();
 

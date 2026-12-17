@@ -147,3 +147,29 @@ export function setBusy(btn, busy, label) {
   btn.classList.toggle('busy', busy);
   if (label !== undefined) btn.textContent = label;
 }
+
+/* ---------- dev helpers (only surfaced to the dev account, see me.js) ---------- */
+const ERR_KEY = 'crew.errlog';
+export const recentErrors = () => { try { return JSON.parse(localStorage.getItem(ERR_KEY)) || []; } catch { return []; } };
+export const clearErrors = () => { try { localStorage.removeItem(ERR_KEY); } catch { /* ignore */ } };
+export function logError(m) {
+  try {
+    const list = recentErrors();
+    list.push({ t: Date.now(), m: String(m).slice(0, 240) });
+    localStorage.setItem(ERR_KEY, JSON.stringify(list.slice(-20)));
+  } catch { /* ignore */ }
+}
+export function trackErrors() {
+  window.addEventListener('error', (e) => logError(`${e.message} (${String(e.filename || '').split('/').pop()}:${e.lineno})`));
+  window.addEventListener('unhandledrejection', (e) => logError(`Promise: ${(e.reason && (e.reason.code || e.reason.message)) || e.reason}`));
+}
+// Coloured bands for the safe areas, and a green line where the page really ends.
+export function setGuides(on) {
+  let el = document.getElementById('dev-guides');
+  if (!on) { if (el) el.remove(); return; }
+  if (el) return;
+  el = document.createElement('div');
+  el.id = 'dev-guides'; el.setAttribute('aria-hidden', 'true');
+  el.innerHTML = '<i class="g-top"></i><i class="g-bot"></i><i class="g-start"></i><i class="g-end"></i>';
+  document.body.appendChild(el);
+}

@@ -70,6 +70,18 @@ svg { width: 24px; height: 24px; display: block; }
 .field input:focus, .field textarea:focus, .composer-row input:focus { outline: none; border-color: var(--accent); }
 ::placeholder { color: var(--muted); opacity: .8; }
 .form-error { margin: 0; color: var(--danger); font-weight: 600; font-size: 14px; }
+#dev-guides { position: fixed; inset: 0; z-index: 999; pointer-events: none; }
+#dev-guides i { position: absolute; left: 0; right: 0; display: block; }
+#dev-guides .g-top { top: 0; height: var(--safe-t); background: rgba(255, 40, 40, .28); }
+#dev-guides .g-bot { bottom: 0; height: var(--safe-b); background: rgba(40, 110, 255, .28); }
+#dev-guides .g-start { top: 0; height: 2px; background: #ff2828; }
+#dev-guides .g-end { bottom: 0; height: 2px; background: #1fd15a; }
+.dev-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; word-break: break-word; }
+.dev-toggle { align-items: center; }
+.dev-toggle input { width: 22px; height: 22px; accent-color: var(--accent); }
+.dev-errs { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 12px; color: var(--ink); word-break: break-word; }
+.dev-errs li { padding: 8px 10px; border-radius: 12px; background: rgba(var(--ink-rgb), .07); }
+.dev-errs small { color: var(--muted); display: block; }
 .form-ok { margin: 0; color: var(--accent); font-weight: 600; font-size: 14px; }
 .text-btn { justify-self: center; padding: 10px 12px; color: var(--muted); font-weight: 600; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
 .text-btn:disabled { opacity: .6; }

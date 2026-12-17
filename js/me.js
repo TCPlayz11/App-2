@@ -1,7 +1,7 @@
 import * as B from './backend.js';
 import { esc, ICON, $, $$ } from './util.js';
 import { state, on, memoryImages, friendList } from './state.js';
-import { avatar, safeImg, openSheet, confirmSheet, toast, setBusy, layoutInfo } from './ui.js';
+import { avatar, safeImg, openSheet, confirmSheet, toast, setBusy, layoutInfo, recentErrors, clearErrors, setGuides } from './ui.js';
 import { THEMES, themeVars, savedThemeId, applyTheme } from './themes.js';
 import { photoToDataUrl } from './images.js';
 import { openPinViewer, showMemory, PIN_COLORS } from './posts.js';
@@ -89,6 +89,43 @@ function openChangePassword() {
   });
 }
 
+/* ---------- dev tools: shown only when signed in as @cameron (cosmetic, grants no access to anything) ---------- */
+const DEV_USERS = ['cameron'];
+const isDev = () => !!state.me && DEV_USERS.includes(String(state.me.username || '').toLowerCase());
+const GUIDES_KEY = 'crew.devguides';
+const guidesOn = () => { try { return localStorage.getItem(GUIDES_KEY) === '1'; } catch { return false; } };
+
+function debugText() {
+  const errs = recentErrors().map((e) => `  ${new Date(e.t).toLocaleTimeString()} ${e.m}`).join('\n') || '  none';
+  return [
+    `Crew v${VERSION} (${B.isDemo ? 'demo' : 'live'})`,
+    `Screen: ${layoutInfo()}`,
+    `UA: ${navigator.userAgent}`,
+    `User: @${state.me && state.me.username} ${state.uid}`,
+    `Loaded: ${(state.posts[state.uid] || []).length} memories, ${friendList().length} friends, ${state.chats.length} chats`,
+    `Theme: ${savedThemeId()}`,
+    'Recent errors:', errs,
+  ].join('\n');
+}
+
+function renderDev() {
+  const host = $('#me-dev');
+  if (!host) return;
+  setGuides(isDev() && guidesOn());
+  if (!isDev()) { host.innerHTML = ''; return; }
+  const errs = recentErrors();
+  host.innerHTML = `<h3>Dev tools</h3>
+    <div class="kv"><span>Mode</span><b>${B.isDemo ? 'Demo (this phone only)' : 'Live (Firebase)'}</b></div>
+    <div class="kv"><span>Loaded</span><b>${(state.posts[state.uid] || []).length} memories, ${friendList().length} friends, ${state.chats.length} chats</b></div>
+    <p class="fine dev-mono" id="layout-info">Screen: ${esc(layoutInfo())}</p>
+    <label class="kv dev-toggle"><span>Layout guides</span><input type="checkbox" data-guides ${guidesOn() ? 'checked' : ''} aria-label="Layout guides"></label>
+    <p class="fine">Red = top safe area, blue = bottom safe area, green = where the page really ends.</p>
+    <div class="btn-row"><button type="button" class="btn ghost" data-copy>Copy debug info</button>
+      <button type="button" class="btn ghost" data-clearlog>Clear errors</button></div>
+    <h3>Recent errors</h3>
+    ${errs.length ? `<ul class="dev-errs">${errs.slice().reverse().map((e) => `<li><small>${esc(new Date(e.t).toLocaleTimeString())}</small> ${esc(e.m)}</li>`).join('')}</ul>` : '<p class="pic-empty">None.</p>'}`;
+}
+
 export function refreshInfo() {
   const el = $('#layout-info');
   if (el) el.textContent = `Screen: ${layoutInfo()}`;
@@ -120,8 +157,8 @@ export function initMe() {
       <div class="btn-row"><button type="button" class="btn ghost" data-refresh>${ICON.refresh} Refresh app</button>
         <button type="button" class="btn danger-text" data-out>Sign out</button></div>
       <p class="fine">Refresh loads the newest version of Crew. Your account and memories are not touched.</p>
-      <p class="fine" id="layout-info"></p>
-    </section>`;
+    </section>
+    <section class="me-sec" id="me-dev"></section>`;
   const settings = $('#me-settings');
   const q = (s) => settings.querySelector(s);
 
@@ -183,7 +220,26 @@ export function initMe() {
     });
   }
 
-  const redraw = () => { if (state.tab === 'me') { renderMeTop(); syncName(); } };
+  $('#me-dev').addEventListener('click', async (e) => {
+    if (!isDev()) return;
+    if (e.target.closest('[data-copy]')) {
+      const text = debugText();
+      try { await navigator.clipboard.writeText(text); toast('Copied'); }
+      catch {
+        const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select();
+        let done = false; try { done = document.execCommand('copy'); } catch { /* ignore */ }
+        ta.remove(); toast(done ? 'Copied' : 'Could not copy');
+      }
+    } else if (e.target.closest('[data-clearlog]')) { clearErrors(); renderDev(); }
+  });
+  $('#me-dev').addEventListener('change', (e) => {
+    if (!e.target.matches('[data-guides]')) return;
+    try { localStorage.setItem(GUIDES_KEY, e.target.checked ? '1' : '0'); } catch { /* ignore */ }
+    setGuides(isDev() && e.target.checked);
+  });
+  on('me', () => setGuides(isDev() && guidesOn()));
+
+  const redraw = () => { if (state.tab === 'me') { renderMeTop(); syncName(); renderDev(); } };
   on('me', redraw); on('posts', redraw); on('friends', redraw);
   syncName();
   refreshInfo();
@@ -191,6 +247,7 @@ export function initMe() {
 
 export function enterMe() {
   renderMeTop();
+  renderDev();
   const f = $('#me-settings [data-name]');
   if (f && state.me && document.activeElement !== f.n) f.n.value = state.me.displayName;
   refreshInfo();
