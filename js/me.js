@@ -150,6 +150,7 @@ export function initMe() {
           <span class="tname">${esc(t.name)}</span></button>`).join('')}</div>`).join('')}
 
       <h3>Account</h3>
+      <div class="kv"><span>Email</span><b id="me-email"></b></div>
       <button type="button" class="row-btn" data-pw>${ICON.user}<span>Change password</span><i>${ICON.back}</i></button>
 
       <h3>About</h3>
@@ -241,13 +242,16 @@ export function initMe() {
   });
   on('me', () => setGuides(isDev() && guidesOn()));
 
-  const redraw = () => { if (state.tab === 'me') { renderMeTop(); syncName(); renderDev(); } };
+  const redraw = () => { if (state.tab === 'me') { renderMeTop(); syncName(); renderDev(); showEmail(); } };
   on('me', redraw); on('posts', redraw); on('friends', redraw);
   syncName();
   refreshInfo();
 }
 
+const showEmail = () => { const el = $('#me-email'); if (el) el.textContent = B.currentEmail() || 'unknown'; };
+
 export function enterMe() {
+  showEmail();
   renderMeTop();
   renderMine();
   renderDev();

@@ -360,7 +360,7 @@ svg { width: 24px; height: 24px; display: block; }
 .note-card { padding: 14px; border-radius: 16px; background: rgba(var(--ink-rgb), .07); display: grid; gap: 8px; justify-items: start; margin-bottom: 10px; }
 .note-card p { margin: 0; font-size: 14px; color: var(--muted); }
 .kv { display: flex; justify-content: space-between; padding: 8px 2px; color: var(--muted); }
-.kv b { color: var(--ink); }
+.kv b { color: var(--ink); min-width: 0; overflow-wrap: anywhere; text-align: right; }
 
 /* ---------- sheets ---------- */
 #sheets { position: relative; z-index: 50; }
